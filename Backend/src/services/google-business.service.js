@@ -188,3 +188,41 @@ export async function fetchGoogleBusinessLocations(accessToken, accountName) {
     "locations"
   );
 }
+
+
+export async function createGoogleBusinessLocalPost(
+  accessToken,
+  accountName,
+  locationName,
+  { summary, mediaUrl = null, languageCode = "en-US" }
+) {
+  if (!/^accounts\\/[A-Za-z0-9_-]+$/.test(accountName)) {
+    throw new Error("Invalid Google Business account.");
+  }
+  if (!/^locations\\/[A-Za-z0-9_-]+$/.test(locationName)) {
+    throw new Error("Invalid Google Business location.");
+  }
+  if (typeof summary !== "string" || !summary.trim() || summary.trim().length > 1500) {
+    throw new Error("Google Business Profile post text must contain 1–1,500 characters.");
+  }
+
+  const payload = {
+    languageCode,
+    summary: summary.trim(),
+    topicType: "STANDARD",
+    ...(mediaUrl
+      ? { media: [{ mediaFormat: "PHOTO", sourceUrl: mediaUrl }] }
+      : {}),
+  };
+
+  const response = await axios.post(
+    `https://mybusiness.googleapis.com/v4/${accountName}/${locationName}/localPosts`,
+    payload,
+    {
+      headers: { Authorization: "Bearer " + accessToken },
+      timeout: 30000,
+    }
+  );
+
+  return response.data || {};
+}
