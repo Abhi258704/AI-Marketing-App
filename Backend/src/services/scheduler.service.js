@@ -11,6 +11,13 @@ import {
 import { createNotification } from "./notification.service.js";
 import { promoteTemporaryMedia } from "./media-storage.service.js";
 import { getSocialAccountToken } from "./social-token-crypto.service.js";
+import GoogleBusinessConnection from "../models/googleBusinessConnection.model.js";
+import GoogleBusinessLocation from "../models/googleBusinessLocation.model.js";
+import {
+    createGoogleBusinessLocalPost,
+    getGoogleBusinessAccessToken,
+} from "./google-business.service.js";
+import { decryptGoogleBusinessToken } from "./google-business-crypto.service.js";
 
 
 
@@ -231,6 +238,43 @@ const processScheduledPosts = async () => {
 
                             publication.status = "published";
                             publication.externalPostId = result.id;
+                        }
+
+                        if (socialAccount.platform === "google_business") {
+                            const [connection, mapping] = await Promise.all([
+                                GoogleBusinessConnection.findOne({
+                                    userId: business.ownerId,
+                                    status: "connected",
+                                }).select("+refreshTokenEncrypted"),
+                                GoogleBusinessLocation.findOne({
+                                    businessId: business._id,
+                                    userId: business.ownerId,
+                                    googleLocationName: socialAccount.platformAccountId,
+                                }),
+                            ]);
+
+                            if (!connection) {
+                                throw new Error("Connect Google Business Profile again before publishing.");
+                            }
+                            if (!mapping) {
+                                throw new Error("Link an active Google Business Profile location before publishing.");
+                            }
+
+                            const accessToken = await getGoogleBusinessAccessToken(
+                                connection,
+                                decryptGoogleBusinessToken
+                            );
+                            const result = await createGoogleBusinessLocalPost(
+                                accessToken,
+                                mapping.googleAccountName,
+                                mapping.googleLocationName,
+                                {
+                                    summary: post.content,
+                                    mediaUrl: post.mediaUrls?.[0] || null,
+                                }
+                            );
+                            publication.status = "published";
+                            publication.externalPostId = result.name || null;
                         }
 
                         publication.errorCode = null;
