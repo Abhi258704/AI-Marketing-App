@@ -56,6 +56,13 @@ const postPublicationSchema = new mongoose.Schema(
     }
 );
 
+// One publication record per post and destination account. This also makes
+// concurrent Publish Now requests converge on the same record.
+postPublicationSchema.index(
+    { postId: 1, socialAccountId: 1 },
+    { unique: true }
+);
+
 const PostPublication = mongoose.model(
     "PostPublication",
     postPublicationSchema
