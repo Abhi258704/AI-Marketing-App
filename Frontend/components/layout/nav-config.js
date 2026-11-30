@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   FileText,
+  History,
   Globe,
   LayoutDashboard,
   Link2,
@@ -26,6 +27,7 @@ export const NAV_GROUPS = [
     items: [
       { href: "/content-studio", label: "Content Studio", icon: Sparkles },
       { href: "/posts", label: "Posts", icon: FileText },
+      { href: "/publication-history", label: "Publication history", icon: History },
       { href: "/calendar", label: "Calendar", icon: CalendarDays },
     ],
   },
