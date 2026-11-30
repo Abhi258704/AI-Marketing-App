@@ -24,7 +24,38 @@ import googleBusinessRoutes from "./routes/googleBusiness.routes.js";
 dotenv.config();
 
 const app = express();
-app.use(cors());
+
+// Only allow browser requests from explicitly configured frontend origins.
+// CORS_ORIGINS accepts a comma-separated list; FRONTEND_URL remains supported
+// as the primary deployed frontend origin for existing OAuth configuration.
+const normalizeOrigin = (value) => value.trim().replace(/\/+$/, "");
+const allowedOrigins = new Set(
+  [
+    process.env.FRONTEND_URL || "",
+    ...(process.env.CORS_ORIGINS || "").split(","),
+    ...(process.env.NODE_ENV === "production"
+      ? []
+      : ["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000"]),
+  ]
+    .map(normalizeOrigin)
+    .filter(Boolean)
+);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Requests without an Origin header (for example, server-to-server calls
+      // and health checks) are not subject to browser CORS restrictions.
+      if (!origin || allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+
+      const error = new Error("Origin is not allowed by CORS");
+      error.status = 403;
+      return callback(error);
+    },
+  })
+);
 app.use(express.json({ limit: "12mb" }));
 
 // Temporary previews are served from Backend/public/temp. Files are promoted to Cloudinary
