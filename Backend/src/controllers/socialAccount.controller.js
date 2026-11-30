@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import SocialAccount from "../models/socialAccount.model.js";
 import Business from "../models/business.model.js";
+import GoogleBusinessConnection from "../models/googleBusinessConnection.model.js";
+import GoogleBusinessLocation from "../models/googleBusinessLocation.model.js";
 import axios from "axios";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
@@ -122,6 +124,51 @@ const getBusinessSocialAccounts = async (req, res) => {
             return res.status(404).json({
                 message: "Business not found",
             });
+        }
+
+        // Existing GBP mappings predate the shared SocialAccount publishing flow.
+        // Reconcile a token-free destination record whenever accounts are loaded.
+        const [googleConnection, googleMapping] = await Promise.all([
+            GoogleBusinessConnection.findOne({
+                userId: req.user._id,
+                status: "connected",
+            }).select("_id"),
+            GoogleBusinessLocation.findOne({
+                businessId,
+                userId: req.user._id,
+            }),
+        ]);
+
+        if (googleConnection && googleMapping) {
+            await SocialAccount.updateMany(
+                { businessId, platform: "google_business" },
+                { $set: { status: "disconnected" } }
+            );
+            await SocialAccount.findOneAndUpdate(
+                {
+                    businessId,
+                    platform: "google_business",
+                    platformAccountId: googleMapping.googleLocationName,
+                },
+                {
+                    $set: {
+                        accountName: googleMapping.locationTitle,
+                        status: "connected",
+                        connectedAt: googleMapping.mappedAt || new Date(),
+                        accessToken: null,
+                        refreshToken: null,
+                        accessTokenEncrypted: null,
+                        refreshTokenEncrypted: null,
+                        tokenExpiresAt: null,
+                    },
+                },
+                { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
+            );
+        } else {
+            await SocialAccount.updateMany(
+                { businessId, platform: "google_business" },
+                { $set: { status: "disconnected" } }
+            );
         }
 
         const socialAccounts = await SocialAccount.find({
