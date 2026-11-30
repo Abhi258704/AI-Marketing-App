@@ -10,6 +10,13 @@ import PostPublication from "../models/postPublication.model.js";
 import { createFacebookPost } from "../services/facebook.service.js";
 import { promoteTemporaryMedia } from "../services/media-storage.service.js";
 import { getSocialAccountToken } from "../services/social-token-crypto.service.js";
+import GoogleBusinessConnection from "../models/googleBusinessConnection.model.js";
+import GoogleBusinessLocation from "../models/googleBusinessLocation.model.js";
+import {
+    createGoogleBusinessLocalPost,
+    getGoogleBusinessAccessToken,
+} from "../services/google-business.service.js";
+import { decryptGoogleBusinessToken } from "../services/google-business-crypto.service.js";
 
 // Atomically claim only work that has not been published or is not already in flight.
 // A "publishing" record is deliberately not reclaimed automatically: the remote platform
@@ -93,6 +100,45 @@ async function publishToInstagram(publication, socialAccount, post) {
     await publication.save();
 }
 
+async function publishToGoogleBusiness(publication, socialAccount, post, userId) {
+    const [connection, mapping] = await Promise.all([
+        GoogleBusinessConnection.findOne({ userId, status: "connected" }).select("+refreshTokenEncrypted"),
+        GoogleBusinessLocation.findOne({
+            businessId: post.businessId,
+            userId,
+            googleLocationName: socialAccount.platformAccountId,
+        }),
+    ]);
+
+    if (!connection) {
+        throw new Error("Connect Google Business Profile again before publishing.");
+    }
+    if (!mapping) {
+        throw new Error("Link an active Google Business Profile location to this business before publishing.");
+    }
+
+    const accessToken = await getGoogleBusinessAccessToken(
+        connection,
+        decryptGoogleBusinessToken
+    );
+    const result = await createGoogleBusinessLocalPost(
+        accessToken,
+        mapping.googleAccountName,
+        mapping.googleLocationName,
+        {
+            summary: post.content,
+            mediaUrl: post.mediaUrls?.[0] || null,
+        }
+    );
+
+    publication.status = "published";
+    publication.externalPostId = result.name || null;
+    publication.errorCode = null;
+    publication.errorMessage = null;
+    publication.publishedAt = new Date();
+    await publication.save();
+}
+
 const publishPost = async (req, res) => {
     try {
         const { postId, platforms } = req.body;
@@ -126,7 +172,7 @@ const publishPost = async (req, res) => {
 
         const requestedPlatforms = [...new Set(platforms)];
         const invalidPlatforms = requestedPlatforms.filter(
-            (platform) => !["facebook", "instagram"].includes(platform)
+            (platform) => !["facebook", "instagram", "google_business"].includes(platform)
         );
         if (invalidPlatforms.length > 0) {
             return res.status(400).json({
@@ -198,6 +244,8 @@ const publishPost = async (req, res) => {
                     await publishToFacebook(claimedPublication, socialAccount, post);
                 } else if (socialAccount.platform === "instagram") {
                     await publishToInstagram(claimedPublication, socialAccount, post);
+                } else if (socialAccount.platform === "google_business") {
+                    await publishToGoogleBusiness(claimedPublication, socialAccount, post, req.user._id);
                 }
             } catch (error) {
                 claimedPublication.status = "failed";
