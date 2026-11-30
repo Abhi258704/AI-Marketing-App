@@ -16,6 +16,15 @@ import mongoose from "mongoose";
 
 
 
+function redirectFacebookCallback(res, status, message = "") {
+    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\\/+$/, "");
+    const destination = new URL("/social-accounts", frontendUrl);
+    destination.searchParams.set("connection", "facebook");
+    destination.searchParams.set("status", status);
+    if (message) destination.searchParams.set("message", message.slice(0, 180));
+    return res.redirect(302, destination.toString());
+}
+
 const connectFacebook = async (req, res) => {
     try {
         const { businessId } = req.query;
@@ -79,35 +88,23 @@ const facebookCallback = async (req, res) => {
         const { code, error, error_description, state } = req.query;
 
         if (error) {
-            return res.status(400).json({
-                success: false,
-                message: error_description || "Facebook authorization failed",
-            });
+            return redirectFacebookCallback(res, "error", error_description || "Facebook authorization was cancelled or denied.");
         }
 
         if (!state) {
-            return res.status(400).json({
-                success: false,
-                message: "OAuth state is missing",
-            });
+            return redirectFacebookCallback(res, "error", "Facebook connection state is missing. Please try again.");
         }
 
         let stateData;
         try {
             stateData = jwt.verify(state, process.env.JWT_SECRET);
         } catch {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid or expired Facebook OAuth state",
-            });
+            return redirectFacebookCallback(res, "error", "Facebook connection expired or was invalid. Please try again.");
         }
 
         const { businessId, userId } = stateData;
         if (!businessId || !userId || !mongoose.isValidObjectId(businessId) || !mongoose.isValidObjectId(userId)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid Facebook OAuth state data",
-            });
+            return redirectFacebookCallback(res, "error", "Facebook connection could not be verified. Please try again.");
         }
 
         const business = await Business.findOne({
@@ -117,17 +114,11 @@ const facebookCallback = async (req, res) => {
         }).select("_id");
 
         if (!business) {
-            return res.status(404).json({
-                success: false,
-                message: "Business not found or access denied",
-            });
+            return redirectFacebookCallback(res, "error", "The selected business could not be verified.");
         }
 
         if (!code) {
-            return res.status(400).json({
-                success: false,
-                message: "Facebook authorization code is missing",
-            });
+            return redirectFacebookCallback(res, "error", "Facebook did not return an authorization code.");
         }
 
         const tokenData = await exchangeFacebookCode(code);
@@ -137,10 +128,7 @@ const facebookCallback = async (req, res) => {
         const page = pages.data?.[0];
 
         if (!page) {
-            return res.status(400).json({
-                success: false,
-                message: "No Facebook Page found",
-            });
+            return redirectFacebookCallback(res, "error", "No Facebook Page was found for this account.");
         }
 
         const socialAccount = await SocialAccount.findOneAndUpdate(
@@ -165,29 +153,14 @@ const facebookCallback = async (req, res) => {
             }
         );
 
-        return res.status(200).json({
-            success: true,
-            message: "Facebook Page connected successfully",
-            businessId,
-            socialAccount: {
-                id: socialAccount._id,
-                platform: socialAccount.platform,
-                platformAccountId: socialAccount.platformAccountId,
-                accountName: socialAccount.accountName,
-                status: socialAccount.status,
-                connectedAt: socialAccount.connectedAt,
-            },
-        });
+        return redirectFacebookCallback(res, "success");
     } catch (error) {
         console.error(
             "Facebook callback error:",
             error.response?.data || error.message || error
         );
 
-        return res.status(500).json({
-            success: false,
-            message: "Failed to exchange Facebook authorization code",
-        });
+        return redirectFacebookCallback(res, "error", "Facebook connection failed. Please try again.");
     }
 };
 
