@@ -69,3 +69,8 @@ export const reconcileGoogleBusinessReviewReply = (businessId, reviewId) =>
 
 export const getGoogleBusinessReviewLink = (businessId) =>
   apiFetch(`/api/google-business/businesses/${encodeURIComponent(businessId)}/review-link`);
+
+export const publishGoogleBusinessPublication = (publicationId) =>
+  apiFetch(`/api/google-business/publish/${encodeURIComponent(publicationId)}`, {
+    method: "POST",
+  });
