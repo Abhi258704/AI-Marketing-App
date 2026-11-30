@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Clock3, ExternalLink, FileText, RefreshCw } from "lucide-react";
-import { useBusiness } from "@/components/providers/business-provider";
+import { Clock3, FileText, RefreshCw } from "lucide-react";
+import { RequireBusiness } from "@/components/layout/require-business";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/form";
@@ -55,8 +55,8 @@ function PublicationRow({ item }) {
   );
 }
 
-export default function PublicationHistoryPage() {
-  const { activeBusinessId } = useBusiness();
+function PublicationHistoryContent({ business }) {
+  const activeBusinessId = business._id;
   const [status, setStatus] = useState("all");
   const [platform, setPlatform] = useState("all");
   const [page, setPage] = useState(1);
@@ -127,4 +127,9 @@ export default function PublicationHistoryPage() {
       )}
     </>
   );
+}
+
+
+export default function PublicationHistoryPage() {
+  return <RequireBusiness>{(business) => <PublicationHistoryContent business={business} />}</RequireBusiness>;
 }
