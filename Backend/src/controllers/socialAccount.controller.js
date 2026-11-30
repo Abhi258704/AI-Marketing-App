@@ -213,6 +213,15 @@ const keepInstagramAccount = async (req, res) => {
 };
 
 // Instagram OAuth Callback
+function redirectInstagramCallback(res, status, message = "") {
+    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\\/+$/, "");
+    const destination = new URL("/social-accounts", frontendUrl);
+    destination.searchParams.set("connection", "instagram");
+    destination.searchParams.set("status", status);
+    if (message) destination.searchParams.set("message", message.slice(0, 180));
+    return res.redirect(302, destination.toString());
+}
+
 const instagramCallback = async (req, res) => {
     try {
         const { code, state, error, error_description } = req.query;
@@ -370,10 +379,6 @@ const instagramCallback = async (req, res) => {
         // A business may publish to only one Instagram account. Reauthorization replaces
         // the previous active account instead of leaving multiple accounts publishable.
         await keepOnlyInstagramAccount(businessId, socialAccount._id);
-
-        const frontendUrl = (
-            process.env.FRONTEND_URL || "https://ai-marketing-app-sooty.vercel.app"
-        ).replace(/\/+$/, "");
 
         return redirectInstagramCallback(res, "success");
     } catch (error) {
