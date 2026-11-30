@@ -196,10 +196,10 @@ export async function createGoogleBusinessLocalPost(
   locationName,
   { summary, mediaUrl = null, languageCode = "en-US" }
 ) {
-  if (!/^accounts\\/[A-Za-z0-9_-]+$/.test(accountName)) {
+  if (!/^accounts\/[A-Za-z0-9_-]+$/.test(accountName)) {
     throw new Error("Invalid Google Business account.");
   }
-  if (!/^locations\\/[A-Za-z0-9_-]+$/.test(locationName)) {
+  if (!/^locations\/[A-Za-z0-9_-]+$/.test(locationName)) {
     throw new Error("Invalid Google Business location.");
   }
   if (typeof summary !== "string" || !summary.trim() || summary.trim().length > 1500) {
