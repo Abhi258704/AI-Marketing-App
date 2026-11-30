@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ExternalLink, RefreshCw } from "lucide-react";
+import { CheckCircle2, RefreshCw } from "lucide-react";
 import { Facebook, Instagram } from "@/components/ui/brand-icons";
 import { RequireBusiness } from "@/components/layout/require-business";
 import { useToast } from "@/components/providers/toast-provider";
 import { Card, CardBody, PageHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Alert, Badge, CardSkeleton, ErrorState } from "@/components/ui/feedback";
+import { Badge, CardSkeleton, ErrorState } from "@/components/ui/feedback";
 import { useApi } from "@/lib/use-api";
 import { getFacebookConnectUrl, getInstagramConnectUrl, keepInstagramAccount as keepInstagramAccountApi, listSocialAccounts } from "@/lib/api/social-accounts";
 import { getErrorMessage } from "@/lib/api/client";
@@ -145,7 +145,6 @@ function SocialAccountsContent({ business }) {
   const toast = useToast();
   const { data, loading, error, reload } = useApi(() => listSocialAccounts(business._id), [business._id]);
   const [starting, setStarting] = useState(null);
-  const [flow, setFlow] = useState(null); // { platform, authUrl }
   const [refreshing, setRefreshing] = useState(false);
   const [keeping, setKeeping] = useState(null);
 
@@ -153,30 +152,31 @@ function SocialAccountsContent({ business }) {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("connection") !== "instagram") return;
+    const platform = params.get("connection");
+    const status = params.get("status");
+    if (!["facebook", "instagram"].includes(platform) || !["success", "error"].includes(status)) return;
 
-    if (params.get("status") === "success") {
-      toast.success("Instagram connected successfully", {
-        message: "Your Instagram account is ready to use.",
+    if (status === "success") {
+      toast.success(`${platform === "facebook" ? "Facebook" : "Instagram"} connected successfully`, {
+        message: "Your account is ready to use.",
       });
-    } else if (params.get("status") === "error") {
-      toast.error("Instagram connection failed", {
+      reload();
+    } else {
+      toast.error(`${platform === "facebook" ? "Facebook" : "Instagram"} connection failed`, {
         message: params.get("message") || "Please try connecting again.",
       });
     }
 
     window.history.replaceState({}, "", window.location.pathname);
-  }, [toast]);
+  }, [toast, reload]);
 
   async function start(platform) {
     setStarting(platform);
-    setFlow(null);
     try {
       const { authUrl } = await PLATFORM_CONFIG[platform].getUrl(business._id);
       if (!authUrl) throw new Error("The server didn't return an authorization link.");
-      setFlow({ platform, authUrl });
-      // Popup blockers may refuse this (it's after an async call); the panel below has a manual link.
-      window.open(authUrl, "_blank", "noopener,noreferrer");
+      // OAuth starts in this tab; the provider callback returns the user to this page.
+      window.location.assign(authUrl);
     } catch (e) {
       toast.error(`Couldn't start ${PLATFORM_CONFIG[platform].popupName} connection`, { message: getErrorMessage(e) });
     } finally {
@@ -208,14 +208,6 @@ function SocialAccountsContent({ business }) {
     }
   }, [reload]);
 
-  // When the user returns from the authorization tab, re-check connections automatically.
-  useEffect(() => {
-    if (!flow) return undefined;
-    const onFocus = () => reload();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [flow, reload]);
-
   return (
     <>
       <PageHeader
@@ -223,21 +215,6 @@ function SocialAccountsContent({ business }) {
         description={`Connect the accounts ${business.name} publishes to.`}
         actions={<Button variant="secondary" onClick={refresh} loading={refreshing}><RefreshCw className="h-4 w-4" aria-hidden /> Refresh connections</Button>}
       />
-
-      {flow && (
-        <Alert tone="info" title={`Finish connecting ${PLATFORM_CONFIG[flow.platform].popupName}`} className="mb-6">
-          <ol className="mt-1 list-decimal space-y-1 pl-5">
-            <li>
-              Authorize in the new tab.{" "}
-              <a href={flow.authUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline">
-                Tab didn&apos;t open? Open the authorization page <ExternalLink className="h-3 w-3" aria-hidden />
-              </a>
-            </li>
-            <li>When finished, the backend shows a short confirmation message in that tab. It won&apos;t redirect back here automatically.</li>
-            <li>Close that tab, return here, and select <strong>Refresh connections</strong> (this page also re-checks when you switch back).</li>
-          </ol>
-        </Alert>
-      )}
 
       {loading && !data && <div className="grid gap-4 md:grid-cols-2"><CardSkeleton lines={4} /><CardSkeleton lines={4} /></div>}
       {error && <ErrorState error={error} onRetry={reload} title="Couldn't load connected accounts" />}
