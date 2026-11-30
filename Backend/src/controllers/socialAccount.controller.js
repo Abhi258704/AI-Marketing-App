@@ -214,7 +214,7 @@ const keepInstagramAccount = async (req, res) => {
 
 // Instagram OAuth Callback
 function redirectInstagramCallback(res, status, message = "") {
-    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\\/+$/, "");
+    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "");
     const destination = new URL("/social-accounts", frontendUrl);
     destination.searchParams.set("connection", "instagram");
     destination.searchParams.set("status", status);
