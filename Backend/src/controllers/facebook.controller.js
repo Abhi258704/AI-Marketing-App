@@ -9,6 +9,9 @@ import Post from "../models/post.model.js";
 import Business from "../models/business.model.js";
 import { promoteTemporaryMedia } from "../services/media-storage.service.js";
 import { encryptSocialToken, getSocialAccountToken } from "../services/social-token-crypto.service.js";
+import jwt from "jsonwebtoken";
+import crypto from "node:crypto";
+import mongoose from "mongoose";
 
 
 
@@ -17,12 +20,35 @@ const connectFacebook = async (req, res) => {
     try {
         const { businessId } = req.query;
 
-        if (!businessId) {
+        if (!businessId || !mongoose.isValidObjectId(businessId)) {
             return res.status(400).json({
                 success: false,
-                message: "businessId is required",
+                message: "A valid businessId is required",
             });
         }
+
+        const business = await Business.findOne({
+            _id: businessId,
+            ownerId: req.user._id,
+            isActive: true,
+        }).select("_id");
+
+        if (!business) {
+            return res.status(404).json({
+                success: false,
+                message: "Business not found",
+            });
+        }
+
+        const state = jwt.sign(
+            {
+                businessId: business._id.toString(),
+                userId: req.user._id.toString(),
+                nonce: crypto.randomUUID(),
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: "10m" }
+        );
 
         const facebookAuthUrl =
             `https://www.facebook.com/dialog/oauth?` +
@@ -31,7 +57,7 @@ const connectFacebook = async (req, res) => {
                 redirect_uri: process.env.FACEBOOK_REDIRECT_URI,
                 response_type: "code",
                 scope: "pages_show_list,pages_manage_posts,pages_read_engagement,read_insights",
-                state: businessId,
+                state,
             }).toString();
 
         return res.status(200).json({
@@ -62,11 +88,40 @@ const facebookCallback = async (req, res) => {
         if (!state) {
             return res.status(400).json({
                 success: false,
-                message: "businessId is missing from Facebook OAuth state",
+                message: "OAuth state is missing",
             });
         }
 
-        const businessId = state;
+        let stateData;
+        try {
+            stateData = jwt.verify(state, process.env.JWT_SECRET);
+        } catch {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid or expired Facebook OAuth state",
+            });
+        }
+
+        const { businessId, userId } = stateData;
+        if (!businessId || !userId || !mongoose.isValidObjectId(businessId) || !mongoose.isValidObjectId(userId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid Facebook OAuth state data",
+            });
+        }
+
+        const business = await Business.findOne({
+            _id: businessId,
+            ownerId: userId,
+            isActive: true,
+        }).select("_id");
+
+        if (!business) {
+            return res.status(404).json({
+                success: false,
+                message: "Business not found or access denied",
+            });
+        }
 
         if (!code) {
             return res.status(400).json({
