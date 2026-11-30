@@ -4,6 +4,7 @@
 export const PLATFORMS = [
   { id: "facebook", label: "Facebook" },
   { id: "instagram", label: "Instagram" },
+  { id: "google_business", label: "Google Business Profile" },
 ];
 
 export const platformLabel = (id) =>
@@ -93,6 +94,13 @@ export function validatePost(values, intent = "draft") {
     if (media.length === 0 && intent === "draft") {
       warnings.push("Add an image before publishing or scheduling to Instagram.");
     }
+  }
+
+  if (platforms.includes("google_business") && content.length > 1500) {
+    errors.content = `Google Business Profile post text is limited to 1,500 characters (currently ${content.length}).`;
+  }
+  if (platforms.includes("google_business") && media.length > 1) {
+    warnings.push("Only the first image is published to Google Business Profile.");
   }
 
   if (platforms.includes("facebook") && media.length > 0) {
