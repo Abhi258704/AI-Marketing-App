@@ -157,7 +157,6 @@ const publishPost = async (req, res) => {
             });
         }
 
-        const results = [];
         for (const socialAccount of socialAccounts) {
             let publication = await PostPublication.findOne({
                 postId: post._id,
@@ -183,7 +182,6 @@ const publishPost = async (req, res) => {
             }
 
             if (publication.status === "published") {
-                results.push(publication);
                 continue;
             }
 
@@ -192,7 +190,6 @@ const publishPost = async (req, res) => {
                 // Another request is already publishing this destination, or it has
                 // already completed. Do not send a second request to the platform.
                 const current = await PostPublication.findById(publication._id);
-                if (current) results.push(current);
                 continue;
             }
 
@@ -213,7 +210,6 @@ const publishPost = async (req, res) => {
                 await claimedPublication.save();
             }
 
-            results.push(claimedPublication);
         }
 
         const publications = await PostPublication.find({ postId: post._id });
