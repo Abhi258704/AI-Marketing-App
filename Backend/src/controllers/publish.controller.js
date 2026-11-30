@@ -296,4 +296,72 @@ const publishPost = async (req, res) => {
     }
 };
 
-export { publishPost };
+
+const publishGoogleBusinessPublication = async (req, res) => {
+    try {
+        const publication = await PostPublication.findById(req.params.publicationId);
+        if (!publication || publication.platform !== "google_business") {
+            return res.status(404).json({ success: false, message: "Google Business publication not found." });
+        }
+
+        const post = await Post.findById(publication.postId);
+        if (!post) return res.status(404).json({ success: false, message: "Post not found." });
+
+        const business = await Business.findOne({
+            _id: post.businessId,
+            ownerId: req.user._id,
+            isActive: true,
+        });
+        if (!business) return res.status(404).json({ success: false, message: "Post not found." });
+
+        const socialAccount = await SocialAccount.findOne({
+            _id: publication.socialAccountId,
+            businessId: business._id,
+            platform: "google_business",
+            status: "connected",
+        });
+        if (!socialAccount) {
+            return res.status(409).json({ success: false, message: "Link a Google Business Profile location to this business first." });
+        }
+
+        try {
+            await promoteTemporaryMedia(post, business);
+        } catch (error) {
+            return res.status(503).json({ success: false, message: error.message });
+        }
+
+        const claimed = await claimPublication(publication._id);
+        if (!claimed) {
+            const current = await PostPublication.findById(publication._id);
+            return res.status(409).json({
+                success: false,
+                message: "This publication is already published or currently in progress.",
+                publication: current,
+            });
+        }
+
+        try {
+            await publishToGoogleBusiness(claimed, socialAccount, post, req.user._id);
+            return res.status(200).json({
+                success: true,
+                message: "Google Business Profile post published successfully.",
+                publication: claimed,
+            });
+        } catch (error) {
+            claimed.status = "failed";
+            claimed.errorCode = error.response?.data?.error?.status || error.response?.status?.toString() || null;
+            claimed.errorMessage = error.response?.data?.error?.message || error.message || "Google Business Profile publishing failed.";
+            await claimed.save();
+            return res.status(502).json({
+                success: false,
+                message: claimed.errorMessage,
+                publication: claimed,
+            });
+        }
+    } catch (error) {
+        console.error("Google Business publication error:", error.response?.data || error.message || error);
+        return res.status(500).json({ success: false, message: "Could not publish to Google Business Profile." });
+    }
+};
+
+export { publishPost, publishGoogleBusinessPublication };
