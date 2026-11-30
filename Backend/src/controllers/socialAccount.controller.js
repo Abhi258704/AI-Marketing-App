@@ -219,28 +219,19 @@ const instagramCallback = async (req, res) => {
 
         // Instagram returned an OAuth error
         if (error) {
-            return res.status(400).json({
-                success: false,
-                message: error_description || error,
-            });
+            return redirectInstagramCallback(res, "error", error_description || "Instagram authorization was cancelled or denied.");
         }
 
         // Authorization code is required
         if (!code) {
-            return res.status(400).json({
-                success: false,
-                message: "Authorization code is missing",
-            });
+            return redirectInstagramCallback(res, "error", "Instagram did not return an authorization code.");
         }
 
         console.log("Instagram authorization code received");
 
         // State is required
         if (!state) {
-            return res.status(400).json({
-                success: false,
-                message: "OAuth state is missing",
-            });
+            return redirectInstagramCallback(res, "error", "Instagram connection state is missing. Please try again.");
         }
 
         // Verify OAuth state
@@ -249,19 +240,13 @@ const instagramCallback = async (req, res) => {
         try {
             stateData = jwt.verify(state, process.env.JWT_SECRET);
         } catch (error) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid or expired OAuth state",
-            });
+            return redirectInstagramCallback(res, "error", "Instagram connection expired or was invalid. Please try again.");
         }
 
         const { businessId, userId } = stateData;
 
         if (!businessId || !userId) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid OAuth state data",
-            });
+            return redirectInstagramCallback(res, "error", "Instagram connection could not be verified. Please try again.");
         }
 
         // Verify business belongs to the user
@@ -272,10 +257,7 @@ const instagramCallback = async (req, res) => {
         });
 
         if (!business) {
-            return res.status(404).json({
-                success: false,
-                message: "Business not found or access denied",
-            });
+            return redirectInstagramCallback(res, "error", "The selected business could not be verified.");
         }
 
         console.log("OAuth state verified");
@@ -393,20 +375,14 @@ const instagramCallback = async (req, res) => {
             process.env.FRONTEND_URL || "https://ai-marketing-app-sooty.vercel.app"
         ).replace(/\/+$/, "");
 
-        return res.redirect(
-            302,
-            `${frontendUrl}/social-accounts?connection=instagram&status=success`
-        );
+        return redirectInstagramCallback(res, "success");
     } catch (error) {
         console.error(
             "Instagram token exchange error:",
             error.response?.data || error.message
         );
 
-        return res.status(500).json({
-            success: false,
-            message: "Failed to exchange Instagram authorization code",
-        });
+        return redirectInstagramCallback(res, "error", "Instagram connection failed. Please try again.");
     }
 };
 
