@@ -17,7 +17,7 @@ import mongoose from "mongoose";
 
 
 function redirectFacebookCallback(res, status, message = "") {
-    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\\/+$/, "");
+    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "");
     const destination = new URL("/social-accounts", frontendUrl);
     destination.searchParams.set("connection", "facebook");
     destination.searchParams.set("status", status);
