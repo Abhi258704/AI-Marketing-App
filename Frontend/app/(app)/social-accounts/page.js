@@ -145,7 +145,6 @@ function SocialAccountsContent({ business }) {
   const toast = useToast();
   const { data, loading, error, reload } = useApi(() => listSocialAccounts(business._id), [business._id]);
   const [starting, setStarting] = useState(null);
-  const [flow, setFlow] = useState(null); // { platform, authUrl }
   const [refreshing, setRefreshing] = useState(false);
   const [keeping, setKeeping] = useState(null);
 
@@ -173,7 +172,6 @@ function SocialAccountsContent({ business }) {
 
   async function start(platform) {
     setStarting(platform);
-    setFlow(null);
     try {
       const { authUrl } = await PLATFORM_CONFIG[platform].getUrl(business._id);
       if (!authUrl) throw new Error("The server didn't return an authorization link.");
