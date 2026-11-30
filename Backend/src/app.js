@@ -28,7 +28,7 @@ const app = express();
 // Only allow browser requests from explicitly configured frontend origins.
 // CORS_ORIGINS accepts a comma-separated list; FRONTEND_URL remains supported
 // as the primary deployed frontend origin for existing OAuth configuration.
-const normalizeOrigin = (value) => value.trim().replace(/\\/+$/, "");
+const normalizeOrigin = (value) => value.trim().replace(/\/+$/, "");
 const allowedOrigins = new Set(
   [
     process.env.FRONTEND_URL || "",
