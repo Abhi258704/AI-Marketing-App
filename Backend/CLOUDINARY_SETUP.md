@@ -29,7 +29,9 @@ AI-generated campaign artwork and composed posters are also uploaded directly to
 - 8 MB maximum per image.
 - Up to 10 images per post.
 - Images are stored under `ai-marketing-platform/<userId>/<businessId>/`.
-- Images remain in Cloudinary after publishing. Deleting a post does not delete its Cloudinary assets.
+- After every selected platform/account has successfully published, the backend deletes the post's Cloudinary images and removes those URLs from the post record. Failed, pending, or missing destinations keep the images so publishing can be retried.
+- Images reused by another post or draft are retained. If Cloudinary cleanup temporarily fails, the scheduled worker retries it without republishing the post.
+- Deleting a draft or an unpublished post does not automatically delete its Cloudinary assets.
 - Content Studio may delete intermediate or explicitly discarded generated images; this is separate from published-post retention.
 - Instagram currently publishes only the first image. Facebook publishing remains text-only.
 

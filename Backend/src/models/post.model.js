@@ -60,6 +60,12 @@ const postSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+
+        // Set after successful publication media cleanup; null means cleanup can be retried.
+        mediaCleanupAt: {
+            type: Date,
+            default: null,
+        },
     },
     {
         timestamps: true,
