@@ -16,6 +16,7 @@ import {
     getGoogleBusinessAccessToken,
 } from "../services/google-business.service.js";
 import { decryptGoogleBusinessToken } from "../services/google-business-crypto.service.js";
+import { cleanupPublishedPostMedia } from "../services/published-media-cleanup.service.js";
 
 // Atomically claim only work that has not been published or is not already in flight.
 // A "publishing" record is deliberately not reclaimed automatically: the remote platform
@@ -270,6 +271,9 @@ const publishPost = async (req, res) => {
             post.status = "processing";
         }
         await post.save();
+        if (allPublished) {
+            await cleanupPublishedPostMedia(post._id);
+        }
 
         return res.status(200).json({
             success: true,
@@ -325,6 +329,7 @@ const publishGoogleBusinessPublication = async (req, res) => {
 
         try {
             await publishToGoogleBusiness(claimed, socialAccount, post, req.user._id);
+            await cleanupPublishedPostMedia(post._id);
             return res.status(200).json({
                 success: true,
                 message: "Google Business Profile post published successfully.",
