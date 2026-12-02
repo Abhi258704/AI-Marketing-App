@@ -1,11 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const SERVICE_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const TEMP_MEDIA_ROOT = path.resolve(SERVICE_DIR, "../../public/temp");
 const ALLOWED_IMAGE_FORMATS = "jpg,jpeg,png";
+const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024;
 
 function createCloudinarySignature(params, apiSecret) {
     const payload = Object.keys(params)
@@ -16,40 +12,44 @@ function createCloudinarySignature(params, apiSecret) {
     return createHash("sha1").update(`${payload}${apiSecret}`).digest("hex");
 }
 
-function getTempFileInfo(mediaUrl, business) {
-    if (typeof mediaUrl !== "string" || !mediaUrl.startsWith("/temp/")) return null;
-
-    const ownerId = String(business.ownerId);
-    const businessId = String(business._id);
-    const expectedPrefix = `/temp/${ownerId}/${businessId}/`;
-
-    if (!mediaUrl.startsWith(expectedPrefix)) {
-        throw new Error("A staged image does not belong to this business.");
-    }
-
-    const fileName = mediaUrl.slice(expectedPrefix.length);
-    if (!/^[a-f0-9-]{36}\.(jpg|jpeg|png)$/i.test(fileName)) {
-        throw new Error("A staged image reference is invalid. Please upload it again.");
-    }
-
-    return {
-        fileName,
-        filePath: path.join(TEMP_MEDIA_ROOT, ownerId, businessId, fileName),
-    };
-}
-
-async function uploadBufferToCloudinary(buffer, fileName, mimeType, business) {
+function getCloudinaryConfig() {
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
     const apiKey = process.env.CLOUDINARY_API_KEY;
     const apiSecret = process.env.CLOUDINARY_API_SECRET;
 
     if (!cloudName || !apiKey || !apiSecret) {
-        throw new Error("Cloudinary is not configured. Add the three Cloudinary variables to Backend/.env.");
+        throw new Error("Cloudinary is not configured. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET to Backend/.env.");
+    }
+
+    return { cloudName, apiKey, apiSecret };
+}
+
+export async function uploadImageToCloudinary(buffer, mimeType, business, originalName = "image") {
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+        throw new Error("Choose an image file before uploading.");
+    }
+    if (buffer.length > MAX_IMAGE_SIZE_BYTES) {
+        throw new Error("Each image must be 8 MB or smaller.");
+    }
+
+    const isPng = mimeType === "image/png" &&
+        buffer.length >= 8 &&
+        buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpeg = mimeType === "image/jpeg" &&
+        buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+
+    if (!isPng && !isJpeg) {
+        throw new Error("Unsupported file. Choose a valid JPG or PNG image.");
+    }
+
+    if (!business?._id || !business?.ownerId) {
+        throw new Error("A valid business is required to store this image.");
     }
     if (typeof FormData === "undefined" || typeof Blob === "undefined") {
         throw new Error("Server-side uploads require Node.js 20 or later.");
     }
 
+    const { cloudName, apiKey, apiSecret } = getCloudinaryConfig();
     const timestamp = Math.round(Date.now() / 1000);
     const params = {
         timestamp,
@@ -58,12 +58,12 @@ async function uploadBufferToCloudinary(buffer, fileName, mimeType, business) {
         allowed_formats: ALLOWED_IMAGE_FORMATS,
         overwrite: false,
     };
-    const signature = createCloudinarySignature(params, apiSecret);
     const formData = new FormData();
+    const extension = isPng ? "png" : "jpg";
 
-    formData.append("file", new Blob([buffer], { type: mimeType }), fileName);
+    formData.append("file", new Blob([buffer], { type: mimeType }), `${String(originalName).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60)}.${extension}`);
     formData.append("api_key", apiKey);
-    formData.append("signature", signature);
+    formData.append("signature", createCloudinarySignature(params, apiSecret));
     for (const [key, value] of Object.entries(params)) {
         formData.append(key, String(value));
     }
@@ -72,15 +72,15 @@ async function uploadBufferToCloudinary(buffer, fileName, mimeType, business) {
     try {
         response = await fetch(
             `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`,
-            { method: "POST", body: formData }
+            { method: "POST", body: formData, signal: AbortSignal.timeout(60000) }
         );
     } catch {
-        throw new Error("Could not reach Cloudinary while publishing. Please try again.");
+        throw new Error("Could not reach Cloudinary. Please try again.");
     }
 
     const result = await response.json().catch(() => null);
     if (!response.ok) {
-        throw new Error(result?.error?.message || "Cloudinary could not store the staged image.");
+        throw new Error(result?.error?.message || "Cloudinary could not store the image.");
     }
     if (typeof result?.secure_url !== "string" || !result.secure_url.startsWith("https://res.cloudinary.com/")) {
         throw new Error("Cloudinary returned an invalid image URL.");
@@ -89,90 +89,46 @@ async function uploadBufferToCloudinary(buffer, fileName, mimeType, business) {
     return result.secure_url;
 }
 
-export async function promoteTemporaryMedia(post, business) {
-    if (!Array.isArray(post?.mediaUrls) || post.mediaUrls.length === 0) return false;
+export async function deleteCloudinaryImage(mediaUrl, business) {
+    if (typeof mediaUrl !== "string" || !business?._id || !business?.ownerId) return false;
 
-    let changed = false;
-    for (let index = 0; index < post.mediaUrls.length; index += 1) {
-        const fileInfo = getTempFileInfo(post.mediaUrls[index], business);
-        if (!fileInfo) continue;
-
-        let buffer;
-        try {
-            buffer = await fs.readFile(fileInfo.filePath);
-        } catch {
-            throw new Error("A staged image is no longer available in Backend/public/temp. Please edit the draft and upload it again.");
-        }
-
-        const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(
-            Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-        );
-        const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-        if (!isPng && !isJpeg) {
-            throw new Error("A staged file is not a valid JPG or PNG image. Please upload it again.");
-        }
-
-        const permanentUrl = await uploadBufferToCloudinary(
-            buffer,
-            fileInfo.fileName,
-            isPng ? "image/png" : "image/jpeg",
-            business
-        );
-
-        // Persist each replacement before moving to the next image, so retries are safe.
-        post.mediaUrls[index] = permanentUrl;
-        await post.save();
-        changed = true;
-        await fs.unlink(fileInfo.filePath).catch((error) => {
-            console.warn("Could not remove promoted temporary image:", error.message);
-        });
+    let publicId;
+    try {
+        const parsed = new URL(mediaUrl);
+        if (parsed.hostname !== "res.cloudinary.com") return false;
+        const segments = parsed.pathname.split("/").filter(Boolean);
+        const uploadIndex = segments.indexOf("upload");
+        if (segments[uploadIndex - 1] !== "image" || uploadIndex < 0) return false;
+        let assetSegments = segments.slice(uploadIndex + 1);
+        if (assetSegments[0] && /^v\d+$/.test(assetSegments[0])) assetSegments = assetSegments.slice(1);
+        if (!assetSegments.length) return false;
+        assetSegments[assetSegments.length - 1] = assetSegments[assetSegments.length - 1].replace(/\.[^.]+$/, "");
+        publicId = assetSegments.join("/");
+    } catch {
+        return false;
     }
 
-    return changed;
-}
-
-export async function removeTemporaryMedia(mediaUrls, business) {
-    if (!Array.isArray(mediaUrls) || !business) return;
-
-    for (const mediaUrl of mediaUrls) {
-        try {
-            const fileInfo = getTempFileInfo(mediaUrl, business);
-            if (fileInfo) await fs.unlink(fileInfo.filePath).catch(() => {});
-        } catch (error) {
-            console.warn("Could not clean up a temporary media file:", error.message);
-        }
-    }
-}
-
-
-export async function saveGeneratedTemporaryImage(buffer, mimeType, business) {
-    const maxSizeBytes = 8 * 1024 * 1024;
-
-    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
-        throw new Error("The image generator returned an empty image.");
-    }
-    if (buffer.length > maxSizeBytes) {
-        throw new Error("The generated image is larger than 8 MB.");
+    const expectedFolder = `ai-marketing-platform/${business.ownerId}/${business._id}/`;
+    if (!publicId.startsWith(expectedFolder)) {
+        throw new Error("This image does not belong to the selected business.");
     }
 
-    const isJpeg =
-        mimeType === "image/jpeg" &&
-        buffer.length >= 3 &&
-        buffer[0] === 0xff &&
-        buffer[1] === 0xd8 &&
-        buffer[2] === 0xff;
-
-    if (!isJpeg) {
-        throw new Error("Cloudflare returned an unsupported image format.");
+    const { cloudName, apiKey, apiSecret } = getCloudinaryConfig();
+    const timestamp = Math.round(Date.now() / 1000);
+    const params = { public_id: publicId, timestamp };
+    const formData = new URLSearchParams({
+        public_id: publicId,
+        timestamp: String(timestamp),
+        api_key: apiKey,
+        signature: createCloudinarySignature(params, apiSecret),
+    });
+    const response = await fetch(
+        `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/destroy`,
+        { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: formData }
+    );
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.result === "error") {
+        throw new Error(result?.error?.message || "Cloudinary could not delete the image.");
     }
-
-    const ownerId = String(business.ownerId);
-    const businessId = String(business._id);
-    const folder = path.join(TEMP_MEDIA_ROOT, ownerId, businessId);
-    const fileName = `${randomUUID()}.jpg`;
-
-    await fs.mkdir(folder, { recursive: true });
-    await fs.writeFile(path.join(folder, fileName), buffer, { flag: "wx" });
-
-    return `/temp/${ownerId}/${businessId}/${fileName}`;
+    return result?.result === "ok" || result?.result === "not found";
 }
