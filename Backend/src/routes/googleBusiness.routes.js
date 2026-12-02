@@ -1,4 +1,5 @@
 import express from "express";
+import { publishGoogleBusinessPublication } from "../controllers/publish.controller.js";
 import authMiddleware from "../middleware/auth.middleware.js";
 import {
   disconnectGoogleBusiness,
@@ -28,6 +29,7 @@ const router = express.Router();
 router.get("/callback", googleBusinessOAuthCallback);
 
 router.use(authMiddleware);
+router.post("/publish/:publicationId", publishGoogleBusinessPublication);
 router.post("/connect", startGoogleBusinessConnection);
 router.get("/connection", getGoogleBusinessConnection);
 router.get("/accounts", listGoogleBusinessAccounts);

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import GoogleBusinessConnection from "../models/googleBusinessConnection.model.js";
 import GoogleBusinessLocation from "../models/googleBusinessLocation.model.js";
 import Business from "../models/business.model.js";
+import SocialAccount from "../models/socialAccount.model.js";
 import mongoose from "mongoose";
 import GoogleBusinessOAuthState from "../models/googleBusinessOAuthState.model.js";
 import {
@@ -357,6 +358,29 @@ export async function saveGoogleBusinessLocationMapping(req, res) {
       { returnDocument: "after", upsert: true, runValidators: true }
     );
 
+    // Keep the shared publishing destination model in sync with the selected GBP
+    // location. Google credentials remain user-level and are never copied here.
+    await SocialAccount.updateMany(
+      { businessId: business._id, platform: "google_business" },
+      { $set: { status: "disconnected" } }
+    );
+    await SocialAccount.findOneAndUpdate(
+      { businessId: business._id, platform: "google_business", platformAccountId: locationName },
+      {
+        $set: {
+          accountName: selectedLocation.title,
+          status: "connected",
+          connectedAt: new Date(),
+          accessToken: null,
+          refreshToken: null,
+          accessTokenEncrypted: null,
+          refreshTokenEncrypted: null,
+          tokenExpiresAt: null,
+        },
+      },
+      { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
+    );
+
     return res.status(200).json({
       message: existingMapping ? "Google Business location updated." : "Google Business location linked successfully.",
       mapping,
@@ -387,6 +411,10 @@ export async function deleteGoogleBusinessLocationMapping(req, res) {
       businessId: business._id,
       userId: req.user._id,
     });
+    await SocialAccount.updateMany(
+      { businessId: business._id, platform: "google_business" },
+      { $set: { status: "disconnected" } }
+    );
 
     if (!result.deletedCount) {
       return res.status(404).json({ message: "No Google Business location is linked to this business." });
@@ -546,9 +574,15 @@ export async function getGoogleBusinessConnection(req, res) {
 
 export async function disconnectGoogleBusiness(req, res) {
   try {
+    const businesses = await Business.find({ ownerId: req.user._id }).select("_id").lean();
+    const businessIds = businesses.map((business) => business._id);
     await Promise.all([
       GoogleBusinessConnection.deleteOne({ userId: req.user._id }),
       GoogleBusinessOAuthState.deleteMany({ userId: req.user._id }),
+      SocialAccount.updateMany(
+        { businessId: { $in: businessIds }, platform: "google_business" },
+        { $set: { status: "disconnected" } }
+      ),
     ]);
 
     return res.status(200).json({

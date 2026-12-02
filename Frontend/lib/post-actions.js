@@ -8,6 +8,7 @@ import {
   updatePost,
 } from "@/lib/api/posts";
 import { listSocialAccounts } from "@/lib/api/social-accounts";
+import { publishGoogleBusinessPublication } from "@/lib/api/google-business";
 import { ApiError } from "@/lib/api/client";
 import { getPublicationRecord, savePublicationResults } from "@/lib/local-store";
 import { publishedPlatformsOf } from "@/lib/post-rules";
@@ -85,7 +86,11 @@ async function retryPublications({ post, userId, targets }) {
 
     if (["pending", "failed"].includes(publication.status)) {
       try {
-        const run = account.platform === "facebook" ? publishFacebookPublication : publishInstagramPublication;
+        const run = account.platform === "facebook"
+          ? publishFacebookPublication
+          : account.platform === "google_business"
+            ? publishGoogleBusinessPublication
+            : publishInstagramPublication;
         const res = await run(publication._id);
         publication = res.publication || publication;
       } catch (e) {

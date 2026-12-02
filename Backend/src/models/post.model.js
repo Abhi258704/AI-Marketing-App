@@ -33,7 +33,7 @@ const postSchema = new mongoose.Schema(
 
         platforms: {
             type: [String],
-            enum: ["facebook", "instagram"],
+            enum: ["facebook", "instagram", "google_business"],
             default: ["facebook", "instagram"],
         },
 

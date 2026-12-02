@@ -316,6 +316,11 @@ export function PostForm({ post, defaultBusinessId, onDone, onCancel }) {
                     Instagram limit {INSTAGRAM_CAPTION_LIMIT}
                   </span>
                 )}
+                {values.platforms.includes("google_business") && (
+                  <span className={values.content.trim().length > 1500 ? "font-medium text-red-700" : ""}>
+                    Google Business Profile limit 1,500
+                  </span>
+                )}
               </p>
             </div>
 
@@ -351,7 +356,7 @@ export function PostForm({ post, defaultBusinessId, onDone, onCancel }) {
         </Card>
 
         <Card>
-          <CardHeader title="Media" description="Images stay in temporary storage until you publish or schedule. Instagram requires at least one image." />
+          <CardHeader title="Media" description="Images stay in temporary storage until you publish or schedule. Instagram requires an image; Google Business Profile supports an optional image." />
           <CardBody className="space-y-4">
             <input
               ref={fileInputRef}

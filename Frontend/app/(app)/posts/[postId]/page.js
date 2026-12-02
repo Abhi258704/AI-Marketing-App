@@ -124,7 +124,7 @@ export default function PostDetailPage({ params }) {
     } catch (e) {
       setDialog(null);
       toast.error("Publishing didn't complete", {
-        message: `${getErrorMessage(e)}${e?.status === 0 ? " The outcome is unknown. Check Facebook/Instagram before retrying to avoid a duplicate." : ""}`,
+        message: `${getErrorMessage(e)}${e?.status === 0 ? " The outcome is unknown. Check the selected platforms before retrying to avoid a duplicate." : ""}`,
       });
     } finally {
       setBusy(false);
