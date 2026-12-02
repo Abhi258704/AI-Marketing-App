@@ -272,7 +272,12 @@ const publishPost = async (req, res) => {
         }
         await post.save();
         if (allPublished) {
-            await cleanupPublishedPostMedia(post._id);
+            try {
+                await cleanupPublishedPostMedia(post._id);
+            } catch (error) {
+                // Publishing succeeded; a cleanup problem must not report publication failure.
+                console.warn("Could not clean up published post media:", error.message || error);
+            }
         }
 
         return res.status(200).json({
@@ -329,7 +334,11 @@ const publishGoogleBusinessPublication = async (req, res) => {
 
         try {
             await publishToGoogleBusiness(claimed, socialAccount, post, req.user._id);
-            await cleanupPublishedPostMedia(post._id);
+            try {
+                await cleanupPublishedPostMedia(post._id);
+            } catch (error) {
+                console.warn("Could not clean up published post media:", error.message || error);
+            }
             return res.status(200).json({
                 success: true,
                 message: "Google Business Profile post published successfully.",
