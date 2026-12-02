@@ -4,6 +4,7 @@ import {
     getBusinessAnalytics,
     syncInstagramAnalyticsForBusiness,
     syncFacebookAnalyticsForBusiness,
+    syncGoogleBusinessAnalyticsForBusiness,
     getBusinessAnalyticsSummary,
 } from "../controllers/analytics.controller.js";
 
@@ -25,6 +26,12 @@ router.post(
     "/business/:businessId/facebook/sync",
     authMiddleware,
     syncFacebookAnalyticsForBusiness
+);
+
+router.post(
+    "/business/:businessId/google-business/sync",
+    authMiddleware,
+    syncGoogleBusinessAnalyticsForBusiness
 );
 
 router.get(
