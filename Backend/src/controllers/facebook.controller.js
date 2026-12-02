@@ -7,7 +7,6 @@ import SocialAccount from "../models/socialAccount.model.js";
 import PostPublication from "../models/postPublication.model.js";
 import Post from "../models/post.model.js";
 import Business from "../models/business.model.js";
-import { promoteTemporaryMedia } from "../services/media-storage.service.js";
 import { encryptSocialToken, getSocialAccountToken } from "../services/social-token-crypto.service.js";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
@@ -223,12 +222,6 @@ const publishFacebookPost = async (req, res) => {
                 success: false,
                 message: "You do not have access to this business",
             });
-        }
-
-        try {
-            await promoteTemporaryMedia(post, business);
-        } catch (error) {
-            return res.status(503).json({ success: false, message: error.message });
         }
 
         // 6. Get connected Facebook account
