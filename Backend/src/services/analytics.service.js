@@ -187,7 +187,6 @@ const GOOGLE_BUSINESS_DAILY_METRICS = [
     "WEBSITE_CLICKS",
     "CALL_CLICKS",
     "BUSINESS_DIRECTION_REQUESTS",
-    "MESSAGES_CLICKS",
 ];
 
 const syncGoogleBusinessAnalytics = async ({ businessId, userId }) => {
