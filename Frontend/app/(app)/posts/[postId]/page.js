@@ -218,7 +218,7 @@ export default function PostDetailPage({ params }) {
                   {post.mediaUrls.map((url, index) => (
                     <div key={url + "-" + index} className="space-y-1.5">
                       <MediaPreview url={url} className="h-28 w-28" />
-                      <a href={url.startsWith("/temp/") ? `${API_BASE_URL}${url}` : url} target="_blank" rel="noopener noreferrer" className="block max-w-28 truncate text-xs text-brand-700 hover:underline">
+                      <a href={url} target="_blank" rel="noopener noreferrer" className="block max-w-28 truncate text-xs text-brand-700 hover:underline">
                         Open image
                       </a>
                     </div>
