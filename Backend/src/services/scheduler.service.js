@@ -17,6 +17,7 @@ import {
     getGoogleBusinessAccessToken,
 } from "./google-business.service.js";
 import { decryptGoogleBusinessToken } from "./google-business-crypto.service.js";
+import { cleanupPublishedPostMedia } from "./published-media-cleanup.service.js";
 
 
 
@@ -29,6 +30,20 @@ const processScheduledPosts = async () => {
         const staleProcessingBefore = new Date(
             now.getTime() - PROCESSING_STALE_AFTER_MS
         );
+
+        // Retry any previous Cloudinary cleanup failures without republishing posts.
+        const cleanupCandidates = await Post.find({
+            status: "published",
+            mediaCleanupAt: null,
+            mediaUrls: { $ne: [] },
+        }).select("_id").limit(50).lean();
+        for (const candidate of cleanupCandidates) {
+            try {
+                await cleanupPublishedPostMedia(candidate._id);
+            } catch (error) {
+                console.warn("Could not retry published media cleanup:", error.message || error);
+            }
+        }
 
         // Read candidate IDs only. Each post is claimed atomically immediately
         // before processing so overlapping worker runs cannot publish it twice.
@@ -308,6 +323,12 @@ const processScheduledPosts = async () => {
                 if (allPublished) {
                     post.status = "published";
                     await post.save();
+                    try {
+                        await cleanupPublishedPostMedia(post._id);
+                    } catch (error) {
+                        // Cleanup must never turn a successfully published post into a failure.
+                        console.warn("Could not clean up published post media:", error.message || error);
+                    }
 
                     await createNotification({
                         userId: business.ownerId,
