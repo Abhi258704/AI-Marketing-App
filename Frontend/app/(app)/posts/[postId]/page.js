@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarClock, CalendarX2, CloudUpload, Pencil, RefreshCw, Send, Trash2 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
-import { API_BASE_URL } from "@/lib/config";
 import { useBusiness } from "@/components/providers/business-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { MediaPreview, PostForm } from "@/components/posts/post-form";
