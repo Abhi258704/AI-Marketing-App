@@ -119,7 +119,6 @@ function AnalyticsContent({ business }) {
     { id: "WEBSITE_CLICKS", label: "Website clicks" },
     { id: "CALL_CLICKS", label: "Call clicks" },
     { id: "BUSINESS_DIRECTION_REQUESTS", label: "Direction requests" },
-    { id: "MESSAGES_CLICKS", label: "Message clicks" },
   ];
   const gbpMetricMeta = GBP_METRICS.find((m) => m.id === gbpMetric);
 
@@ -156,6 +155,12 @@ function AnalyticsContent({ business }) {
     <>
       <PageHeader title="Analytics" description={`Performance data stored for ${business.name}. Data only appears after you sync a connected platform.`} />
 
+      <nav aria-label="Analytics platforms" className="sticky top-0 z-20 -mx-1 mb-5 flex gap-2 overflow-x-auto border-b border-line bg-canvas/95 px-1 py-3 backdrop-blur">
+        <a href="#facebook-analytics" className="shrink-0 rounded-full border border-line-strong bg-surface px-4 py-2 text-sm font-medium hover:bg-sunken">Facebook</a>
+        <a href="#instagram-analytics" className="shrink-0 rounded-full border border-line-strong bg-surface px-4 py-2 text-sm font-medium hover:bg-sunken">Instagram</a>
+        <a href="#google-business-analytics" className="shrink-0 rounded-full border border-line-strong bg-surface px-4 py-2 text-sm font-medium hover:bg-sunken">Google Business Profile</a>
+      </nav>
+
       <Card className="mb-6">
         <CardBody className="flex flex-wrap items-end gap-3">
           <div className="flex flex-wrap gap-1.5">
@@ -176,7 +181,7 @@ function AnalyticsContent({ business }) {
       {rangeValid && raw.data && summary.data && (
         <div className="space-y-8">
           {/* ---------------- Facebook ---------------- */}
-          <section aria-labelledby="fb-heading" className="space-y-4">
+          <section id="facebook-analytics" aria-labelledby="fb-heading" className="scroll-mt-24 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="fb-heading" className="flex items-center gap-2 text-lg font-semibold"><Facebook className="h-5 w-5" aria-hidden /> Facebook Page</h2>
               <Badge tone="info">Daily values</Badge>
@@ -198,8 +203,9 @@ function AnalyticsContent({ business }) {
                   })}
                 </div>
                 <Card>
-                  <CardHeader title={fbMeta.label} description={fbMeta.help} action={<MetricPicker metrics={FACEBOOK_METRICS} value={fbMetric} onChange={setFbMetric} />} />
+                  <CardHeader title={fbMeta.label} description={fbMeta.help} />
                   <CardBody>
+                    <div className="mb-4"><MetricPicker metrics={FACEBOOK_METRICS} value={fbMetric} onChange={setFbMetric} /></div>
                     {fbSeries.length > 1 ? (
                       <SeriesChart data={fbSeries} label={fbMeta.label} ariaLabel={`${fbMeta.label} per day, ${fbSeries.length} days`} />
                     ) : (
@@ -213,7 +219,7 @@ function AnalyticsContent({ business }) {
           </section>
 
           {/* ---------------- Instagram ---------------- */}
-          <section aria-labelledby="ig-heading" className="space-y-4">
+          <section id="instagram-analytics" aria-labelledby="ig-heading" className="scroll-mt-24 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="ig-heading" className="flex items-center gap-2 text-lg font-semibold"><Instagram className="h-5 w-5" aria-hidden /> Instagram</h2>
               <Badge tone="info">7-day window totals</Badge>
@@ -235,8 +241,11 @@ function AnalyticsContent({ business }) {
 
                 {igSeries.length > 1 ? (
                   <Card>
-                    <CardHeader title={`${igMeta.label} by window`} description="Each point is one 7-day total, placed at the window's end date." action={<MetricPicker metrics={INSTAGRAM_METRICS} value={igMetric} onChange={setIgMetric} />} />
-                    <CardBody><SeriesChart data={igSeries} label={igMeta.label} ariaLabel={`${igMeta.label} per 7-day window`} /></CardBody>
+                    <CardHeader title={`${igMeta.label} by window`} description="Each point is one 7-day total, placed at the window's end date." />
+                    <CardBody>
+                      <div className="mb-4"><MetricPicker metrics={INSTAGRAM_METRICS} value={igMetric} onChange={setIgMetric} /></div>
+                      <SeriesChart data={igSeries} label={igMeta.label} ariaLabel={`${igMeta.label} per 7-day window`} />
+                    </CardBody>
                   </Card>
                 ) : (
                   <p className="text-sm text-muted">Sync again on another day to build a trend. A chart needs at least two windows.</p>
@@ -268,7 +277,7 @@ function AnalyticsContent({ business }) {
           </section>
 
           {/* ---------------- Google Business Profile ---------------- */}
-          <section aria-labelledby="gbp-heading" className="space-y-4">
+          <section id="google-business-analytics" aria-labelledby="gbp-heading" className="scroll-mt-24 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="gbp-heading" className="flex items-center gap-2 text-lg font-semibold"><Globe2 className="h-5 w-5" aria-hidden /> Google Business Profile</h2>
               <Badge tone="info">Daily values · Google Performance API</Badge>
@@ -285,8 +294,9 @@ function AnalyticsContent({ business }) {
                   })}
                 </div>
                 <Card>
-                  <CardHeader title={gbpMetricMeta?.label || "Google Business Profile metric"} description="Daily values returned by Google's Business Profile Performance API." action={<MetricPicker metrics={GBP_METRICS} value={gbpMetric} onChange={setGbpMetric} />} />
+                  <CardHeader title={gbpMetricMeta?.label || "Google Business Profile metric"} description="Daily values returned by Google's Business Profile Performance API." />
                   <CardBody>
+                    <div className="mb-4"><MetricPicker metrics={GBP_METRICS} value={gbpMetric} onChange={setGbpMetric} /></div>
                     {gbpSeries.length > 1 ? (
                       <SeriesChart data={gbpSeries} label={gbpMetricMeta?.label || gbpMetric} ariaLabel={`${gbpMetricMeta?.label || gbpMetric} per day`} />
                     ) : (
