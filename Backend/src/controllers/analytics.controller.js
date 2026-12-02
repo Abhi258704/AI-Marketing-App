@@ -7,6 +7,7 @@ import { getSocialAccountToken } from "../services/social-token-crypto.service.j
 import {
     syncInstagramAnalytics,
     syncFacebookAnalytics,
+    syncGoogleBusinessAnalytics,
 } from "../services/analytics.service.js";
 
 
@@ -220,6 +221,40 @@ const syncFacebookAnalyticsForBusiness = async (req, res) => {
     }
 };
 
+const syncGoogleBusinessAnalyticsForBusiness = async (req, res) => {
+    try {
+        const { businessId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(businessId)) {
+            return res.status(400).json({ success: false, message: "Invalid businessId" });
+        }
+        const business = await Business.findOne({
+            _id: businessId,
+            ownerId: req.user._id,
+            isActive: true,
+        });
+        if (!business) {
+            return res.status(404).json({ success: false, message: "Business not found" });
+        }
+
+        const result = await syncGoogleBusinessAnalytics({
+            businessId: business._id,
+            userId: req.user._id,
+        });
+        return res.status(200).json({
+            success: true,
+            message: "Google Business Profile analytics synced successfully",
+            ...result,
+        });
+    } catch (error) {
+        console.error("Google Business analytics sync error:", error.response?.data || error.message || error);
+        const status = error.response?.status === 401 ? 401 : error.response?.status === 403 ? 403 : error.response ? 502 : 400;
+        return res.status(status).json({
+            success: false,
+            message: error.response?.data?.error?.message || error.message || "Failed to sync Google Business Profile analytics",
+        });
+    }
+};
+
 const getBusinessAnalyticsSummary = async (req, res) => {
     try {
         const { businessId } = req.params;
@@ -340,5 +375,6 @@ export {
     getBusinessAnalytics,
     syncInstagramAnalyticsForBusiness,
     syncFacebookAnalyticsForBusiness,
+    syncGoogleBusinessAnalyticsForBusiness,
     getBusinessAnalyticsSummary,
 };
