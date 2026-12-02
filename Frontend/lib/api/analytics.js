@@ -8,3 +8,6 @@ export const syncFacebookAnalytics = (businessId) =>
   apiFetch(`/api/analytics/business/${businessId}/facebook/sync`, { method: "POST" });
 export const syncInstagramAnalytics = (businessId) =>
   apiFetch(`/api/analytics/business/${businessId}/instagram/sync`, { method: "POST" });
+
+export const syncGoogleBusinessAnalytics = (businessId) =>
+  apiFetch(`/api/analytics/business/${businessId}/google-business/sync`, { method: "POST" });

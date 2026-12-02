@@ -1,6 +1,10 @@
 
 import axios from "axios";
 import Analytics from "../models/analytics.model.js";
+import GoogleBusinessConnection from "../models/googleBusinessConnection.model.js";
+import GoogleBusinessLocation from "../models/googleBusinessLocation.model.js";
+import { getGoogleBusinessAccessToken } from "./google-business.service.js";
+import { decryptGoogleBusinessToken } from "./google-business-crypto.service.js";
 
 
 
@@ -175,7 +179,84 @@ const syncFacebookAnalytics = async ({ businessId, socialAccount }) => {
 
 
 
+const GOOGLE_BUSINESS_DAILY_METRICS = [
+    "BUSINESS_IMPRESSIONS_DESKTOP_MAPS",
+    "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH",
+    "BUSINESS_IMPRESSIONS_MOBILE_MAPS",
+    "BUSINESS_IMPRESSIONS_MOBILE_SEARCH",
+    "WEBSITE_CLICKS",
+    "CALL_CLICKS",
+    "BUSINESS_DIRECTION_REQUESTS",
+];
+
+const syncGoogleBusinessAnalytics = async ({ businessId, userId }) => {
+    if (!businessId || !userId) {
+        throw new Error("Google Business Profile details are incomplete.");
+    }
+
+    const [connection, mapping] = await Promise.all([
+        GoogleBusinessConnection.findOne({ userId, status: "connected" }).select("+refreshTokenEncrypted"),
+        GoogleBusinessLocation.findOne({ businessId, userId }),
+    ]);
+
+    if (!connection) {
+        throw new Error("Connect Google Business Profile before syncing analytics.");
+    }
+    if (!mapping?.googleLocationName) {
+        throw new Error("Link a Google Business Profile location to this business first.");
+    }
+
+    const accessToken = await getGoogleBusinessAccessToken(connection, decryptGoogleBusinessToken);
+    const endDate = new Date();
+    endDate.setUTCDate(endDate.getUTCDate() - 3);
+    const startDate = new Date(endDate);
+    startDate.setUTCDate(startDate.getUTCDate() - 89);
+
+    const query = new URLSearchParams();
+    for (const metric of GOOGLE_BUSINESS_DAILY_METRICS) query.append("dailyMetrics", metric);
+    for (const [prefix, date] of [["dailyRange.startDate", startDate], ["dailyRange.endDate", endDate]]) {
+        query.set(`${prefix}.year`, String(date.getUTCFullYear()));
+        query.set(`${prefix}.month`, String(date.getUTCMonth() + 1));
+        query.set(`${prefix}.day`, String(date.getUTCDate()));
+    }
+
+    const response = await axios.get(
+        `https://businessprofileperformance.googleapis.com/v1/${mapping.googleLocationName}:fetchMultiDailyMetricsTimeSeries`,
+        {
+            headers: { Authorization: "Bearer " + accessToken },
+            params: query,
+            timeout: 30000,
+        }
+    );
+
+    let recordsSaved = 0;
+    for (const metricGroup of response.data?.multiDailyMetricTimeSeries || []) {
+        for (const metricData of metricGroup.dailyMetricTimeSeries || []) {
+            const metric = metricData.dailyMetric;
+            for (const point of metricData.timeSeries?.datedValues || []) {
+                const { year, month, day } = point.date || {};
+                const value = point.value;
+                if (!year || !month || !day || value === undefined || value === null) continue;
+                const periodStart = new Date(Date.UTC(year, month - 1, day));
+                if (!Number.isFinite(Number(value))) continue;
+                const periodEnd = new Date(periodStart);
+                periodEnd.setUTCDate(periodEnd.getUTCDate() + 1);
+
+                await Analytics.findOneAndUpdate(
+                    { businessId, source: "google_business", metric, periodStart, periodEnd },
+                    { $set: { value: Number(value) } },
+                    { upsert: true, returnDocument: "after", runValidators: true }
+                );
+                recordsSaved++;
+            }
+        }
+    }
+
+    return { success: true, recordsSaved, periodStart: startDate, periodEnd: endDate };
+};
+
 export {
     syncInstagramAnalytics,
     syncFacebookAnalytics,
+    syncGoogleBusinessAnalytics,
 };

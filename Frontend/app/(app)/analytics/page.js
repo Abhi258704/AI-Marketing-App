@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BarChart3, Globe2, Lock, RefreshCw } from "lucide-react";
+import { BarChart3, Globe2, RefreshCw } from "lucide-react";
 import { Facebook, Instagram } from "@/components/ui/brand-icons";
 import { RequireBusiness } from "@/components/layout/require-business";
 import { SeriesChart } from "@/components/analytics/series-chart";
@@ -16,6 +16,7 @@ import {
   getAnalyticsSummary,
   syncFacebookAnalytics,
   syncInstagramAnalytics,
+  syncGoogleBusinessAnalytics,
 } from "@/lib/api/analytics";
 import { listSocialAccounts } from "@/lib/api/social-accounts";
 import { getErrorMessage } from "@/lib/api/client";
@@ -71,6 +72,7 @@ function AnalyticsContent({ business }) {
   const [to, setTo] = useState(() => toDateInputValue(new Date()));
   const [fbMetric, setFbMetric] = useState("page_media_view");
   const [igMetric, setIgMetric] = useState("reach");
+  const [gbpMetric, setGbpMetric] = useState("BUSINESS_IMPRESSIONS_MOBILE_MAPS");
   const [sync, setSync] = useState({}); // platform -> {syncing, result, error}
 
   const rangeValid = from && to && from <= to;
@@ -93,6 +95,32 @@ function AnalyticsContent({ business }) {
   const { facebook, instagram } = useMemo(() => splitBySource(records), [records]);
   const windows = useMemo(() => instagramWindows(instagram), [instagram]);
   const latestWindow = windows[0];
+  const googleBusiness = useMemo(() => records.filter((r) => r.source === "google_business"), [records]);
+  const gbpSummary = useMemo(() => {
+    const map = {};
+    for (const item of summary.data?.summary || []) {
+      if (item.source === "google_business") map[item.metric] = item;
+    }
+    return map;
+  }, [summary.data]);
+  const gbpSeries = useMemo(() => {
+    const byDay = new Map();
+    for (const record of googleBusiness) {
+      if (record.metric !== gbpMetric) continue;
+      byDay.set(new Date(record.periodStart).toISOString().slice(0, 10), record.value);
+    }
+    return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, value]) => ({ x: day.slice(5), y: value }));
+  }, [googleBusiness, gbpMetric]);
+  const GBP_METRICS = [
+    { id: "BUSINESS_IMPRESSIONS_MOBILE_MAPS", label: "Maps views (mobile)" },
+    { id: "BUSINESS_IMPRESSIONS_DESKTOP_MAPS", label: "Maps views (desktop)" },
+    { id: "BUSINESS_IMPRESSIONS_MOBILE_SEARCH", label: "Search views (mobile)" },
+    { id: "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", label: "Search views (desktop)" },
+    { id: "WEBSITE_CLICKS", label: "Website clicks" },
+    { id: "CALL_CLICKS", label: "Call clicks" },
+    { id: "BUSINESS_DIRECTION_REQUESTS", label: "Direction requests" },
+  ];
+  const gbpMetricMeta = GBP_METRICS.find((m) => m.id === gbpMetric);
 
   const fbSummary = useMemo(() => {
     const map = {};
@@ -101,10 +129,10 @@ function AnalyticsContent({ business }) {
   }, [summary.data]);
 
   async function runSync(platform) {
-    const label = platform === "facebook" ? "Facebook" : "Instagram";
+    const label = platform === "facebook" ? "Facebook" : platform === "instagram" ? "Instagram" : "Google Business Profile";
     setSync((s) => ({ ...s, [platform]: { syncing: true } }));
     try {
-      const fn = platform === "facebook" ? syncFacebookAnalytics : syncInstagramAnalytics;
+      const fn = platform === "facebook" ? syncFacebookAnalytics : platform === "instagram" ? syncInstagramAnalytics : syncGoogleBusinessAnalytics;
       const result = await fn(business._id);
       setSync((s) => ({ ...s, [platform]: { result } }));
       toast.success(`${label} analytics synced`, { message: `${result.recordsSaved ?? 0} records saved.` });
@@ -127,6 +155,12 @@ function AnalyticsContent({ business }) {
     <>
       <PageHeader title="Analytics" description={`Performance data stored for ${business.name}. Data only appears after you sync a connected platform.`} />
 
+      <nav aria-label="Analytics platforms" className="sticky top-0 z-20 -mx-1 mb-5 flex gap-2 overflow-x-auto border-b border-line bg-canvas/95 px-1 py-3 backdrop-blur">
+        <a href="#facebook-analytics" className="shrink-0 rounded-full border border-line-strong bg-surface px-4 py-2 text-sm font-medium hover:bg-sunken">Facebook</a>
+        <a href="#instagram-analytics" className="shrink-0 rounded-full border border-line-strong bg-surface px-4 py-2 text-sm font-medium hover:bg-sunken">Instagram</a>
+        <a href="#google-business-analytics" className="shrink-0 rounded-full border border-line-strong bg-surface px-4 py-2 text-sm font-medium hover:bg-sunken">Google Business Profile</a>
+      </nav>
+
       <Card className="mb-6">
         <CardBody className="flex flex-wrap items-end gap-3">
           <div className="flex flex-wrap gap-1.5">
@@ -147,7 +181,7 @@ function AnalyticsContent({ business }) {
       {rangeValid && raw.data && summary.data && (
         <div className="space-y-8">
           {/* ---------------- Facebook ---------------- */}
-          <section aria-labelledby="fb-heading" className="space-y-4">
+          <section id="facebook-analytics" aria-labelledby="fb-heading" className="scroll-mt-24 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="fb-heading" className="flex items-center gap-2 text-lg font-semibold"><Facebook className="h-5 w-5" aria-hidden /> Facebook Page</h2>
               <Badge tone="info">Daily values</Badge>
@@ -169,8 +203,9 @@ function AnalyticsContent({ business }) {
                   })}
                 </div>
                 <Card>
-                  <CardHeader title={fbMeta.label} description={fbMeta.help} action={<MetricPicker metrics={FACEBOOK_METRICS} value={fbMetric} onChange={setFbMetric} />} />
+                  <CardHeader title={fbMeta.label} description={fbMeta.help} />
                   <CardBody>
+                    <div className="mb-4"><MetricPicker metrics={FACEBOOK_METRICS} value={fbMetric} onChange={setFbMetric} /></div>
                     {fbSeries.length > 1 ? (
                       <SeriesChart data={fbSeries} label={fbMeta.label} ariaLabel={`${fbMeta.label} per day, ${fbSeries.length} days`} />
                     ) : (
@@ -184,7 +219,7 @@ function AnalyticsContent({ business }) {
           </section>
 
           {/* ---------------- Instagram ---------------- */}
-          <section aria-labelledby="ig-heading" className="space-y-4">
+          <section id="instagram-analytics" aria-labelledby="ig-heading" className="scroll-mt-24 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="ig-heading" className="flex items-center gap-2 text-lg font-semibold"><Instagram className="h-5 w-5" aria-hidden /> Instagram</h2>
               <Badge tone="info">7-day window totals</Badge>
@@ -206,8 +241,11 @@ function AnalyticsContent({ business }) {
 
                 {igSeries.length > 1 ? (
                   <Card>
-                    <CardHeader title={`${igMeta.label} by window`} description="Each point is one 7-day total, placed at the window's end date." action={<MetricPicker metrics={INSTAGRAM_METRICS} value={igMetric} onChange={setIgMetric} />} />
-                    <CardBody><SeriesChart data={igSeries} label={igMeta.label} ariaLabel={`${igMeta.label} per 7-day window`} /></CardBody>
+                    <CardHeader title={`${igMeta.label} by window`} description="Each point is one 7-day total, placed at the window's end date." />
+                    <CardBody>
+                      <div className="mb-4"><MetricPicker metrics={INSTAGRAM_METRICS} value={igMetric} onChange={setIgMetric} /></div>
+                      <SeriesChart data={igSeries} label={igMeta.label} ariaLabel={`${igMeta.label} per 7-day window`} />
+                    </CardBody>
                   </Card>
                 ) : (
                   <p className="text-sm text-muted">Sync again on another day to build a trend. A chart needs at least two windows.</p>
@@ -238,15 +276,38 @@ function AnalyticsContent({ business }) {
             )}
           </section>
 
-          <Card className="border-dashed">
-            <CardBody className="flex items-start gap-3">
-              <Globe2 className="mt-0.5 h-5 w-5 text-muted" aria-hidden />
-              <div>
-                <h2 className="flex items-center gap-2 text-sm font-semibold">Google Business Profile <Badge tone="warning"><Lock className="h-3 w-3" aria-hidden /> Coming soon</Badge></h2>
-                <p className="mt-0.5 text-sm text-muted">Search and Maps insights, reviews and keyword data will appear here once Google approves API access for this project.</p>
-              </div>
-            </CardBody>
-          </Card>
+          {/* ---------------- Google Business Profile ---------------- */}
+          <section id="google-business-analytics" aria-labelledby="gbp-heading" className="scroll-mt-24 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="gbp-heading" className="flex items-center gap-2 text-lg font-semibold"><Globe2 className="h-5 w-5" aria-hidden /> Google Business Profile</h2>
+              <Badge tone="info">Daily values · Google Performance API</Badge>
+            </div>
+            <SyncPanel platform="Google Business Profile" connected={connected.has("google_business")} syncing={sync.google_business?.syncing} lastResult={sync.google_business?.result} error={sync.google_business?.error} onSync={() => runSync("google_business")} />
+            {googleBusiness.length === 0 ? (
+              <EmptyState icon={BarChart3} title="No Google Business Profile analytics stored for this range" description={connected.has("google_business") ? "Run a sync to fetch daily Search and Maps performance metrics." : "Connect Google Business Profile and link a location to this business before syncing."} />
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {GBP_METRICS.map((m) => {
+                    const item = gbpSummary[m.id];
+                    return <Stat key={m.id} label={m.label} value={item ? formatNumber(item.value) : "—"} hint={item ? `Total over ${item.recordsCount} days with data` : "No data in selected range"} />;
+                  })}
+                </div>
+                <Card>
+                  <CardHeader title={gbpMetricMeta?.label || "Google Business Profile metric"} description="Daily values returned by Google's Business Profile Performance API." />
+                  <CardBody>
+                    <div className="mb-4"><MetricPicker metrics={GBP_METRICS} value={gbpMetric} onChange={setGbpMetric} /></div>
+                    {gbpSeries.length > 1 ? (
+                      <SeriesChart data={gbpSeries} label={gbpMetricMeta?.label || gbpMetric} ariaLabel={`${gbpMetricMeta?.label || gbpMetric} per day`} />
+                    ) : (
+                      <p className="py-8 text-center text-sm text-muted">{gbpSeries.length === 1 ? "Only one day of data so far. A trend needs at least two." : "No data points for this metric in the selected range."}</p>
+                    )}
+                  </CardBody>
+                </Card>
+                <p className="text-xs text-muted">Google may not return the most recent days immediately. Missing values are left blank rather than treated as zero.</p>
+              </>
+            )}
+          </section>
         </div>
       )}
     </>
