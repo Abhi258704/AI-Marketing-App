@@ -1,9 +1,6 @@
 # Cloudinary image storage
 
-The post editor uses a two-stage image flow:
-
-1. When an image is selected, the authenticated backend saves it temporarily under `Backend/public/temp/<userId>/<businessId>/`. No Cloudinary request is made at selection time.
-2. When the post is scheduled or published, the backend transfers each staged JPG/PNG to Cloudinary, replaces its temporary reference in the post with the permanent `secure_url`, and removes the local temporary file.
+All post-editor and AI-generated images are uploaded to Cloudinary immediately. The backend does not stage image files on its local filesystem.
 
 ## Configure Cloudinary
 
@@ -17,17 +14,25 @@ CLOUDINARY_API_SECRET=your_api_secret
 
 The API secret is used only by the backend. Do not add it to frontend environment variables or commit `.env`.
 
+## Upload flow
+
+1. The authenticated user uploads a JPG or PNG for a business.
+2. The backend verifies business ownership, validates the file signature and 8 MB size limit, then uploads it to Cloudinary.
+3. The returned Cloudinary `secure_url` is saved in the post or Content Studio draft.
+4. Scheduled and instant publishing use the same permanent Cloudinary URL. No local-file promotion step is required.
+
+AI-generated campaign artwork and composed posters are also uploaded directly to the business's Cloudinary folder.
+
 ## Limits and behavior
 
 - JPG and PNG only.
 - 8 MB maximum per image.
 - Up to 10 images per post.
-- Saving a draft keeps its staged files in temporary storage and does not contact Cloudinary.
-- Scheduling or publishing promotes staged files to Cloudinary first.
-- Promoted temporary files are removed from `Backend/public/temp`.
-- Removing an image from a saved draft also removes its staged file.
+- Images are stored under `ai-marketing-platform/<userId>/<businessId>/`.
+- Images remain in Cloudinary after publishing. Deleting a post does not delete its Cloudinary assets.
+- Content Studio may delete intermediate or explicitly discarded generated images; this is separate from published-post retention.
 - Instagram currently publishes only the first image. Facebook publishing remains text-only.
 
-## Deployment storage note
+## Deployment note
 
-The backend's `public/temp` directory is temporary staging. Render's default filesystem is ephemeral, so staged files can be lost on restart, deploy, or instance spin-down. To retain staged media between deployments, attach a Render persistent disk mounted at the backend's `public/temp` directory. Without one, schedule or publish drafts before the backend restarts or redeploys.
+Because uploads go directly from the authenticated backend to Cloudinary, the app does not depend on Render's ephemeral local filesystem or a persistent disk for post media.
