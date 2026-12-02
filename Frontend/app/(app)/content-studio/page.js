@@ -316,9 +316,9 @@ function StudioContent({ business }) {
         setPosterHeadline(typeof draft.posterHeadline === "string" ? draft.posterHeadline : "");
         setPosterSupportingText(typeof draft.posterSupportingText === "string" ? draft.posterSupportingText : "");
         setPosterCtaText(typeof draft.posterCtaText === "string" ? draft.posterCtaText : "");
-        const expectedImagePrefix = `/temp/${userId}/${business._id}/`;
+        const expectedImagePrefix = `https://res.cloudinary.com/`;
         setGeneratedImageUrl(
-          typeof draft.generatedImageUrl === "string" && draft.generatedImageUrl.startsWith(expectedImagePrefix)
+          typeof draft.generatedImageUrl === "string" && draft.generatedImageUrl.startsWith(expectedImagePrefix) && draft.generatedImageUrl.includes(`/ai-marketing-platform/${userId}/${business._id}/`)
             ? draft.generatedImageUrl
             : ""
         );
@@ -490,7 +490,7 @@ function StudioContent({ business }) {
         visualPrompt: visualPrompt.trim(),
       });
 
-      if (!result.mediaUrl || !result.mediaUrl.startsWith(`/temp/${userId}/${business._id}/`)) {
+      if (!result.mediaUrl || !result.mediaUrl.startsWith("https://res.cloudinary.com/") || !result.mediaUrl.includes(`/ai-marketing-platform/${userId}/${business._id}/`)) {
         throw new Error("The server returned an invalid image reference. Please try again.");
       }
       backgroundMediaUrl = result.mediaUrl;
@@ -506,7 +506,7 @@ function StudioContent({ business }) {
         business.description ||
         `Professional ${business.category || "local"} services you can trust.`;
       const posterData = await composeMarketingPoster({
-        backgroundUrl: `${API_BASE_URL}${backgroundMediaUrl}`,
+        backgroundUrl: backgroundMediaUrl,
         business,
         headline: posterHeadline.trim() || topic.trim(),
         supportingText,
@@ -522,7 +522,7 @@ function StudioContent({ business }) {
         businessId: business._id,
         imageData: posterData,
       });
-      if (!poster.mediaUrl || !poster.mediaUrl.startsWith(`/temp/${userId}/${business._id}/`)) {
+      if (!poster.mediaUrl || !poster.mediaUrl.startsWith("https://res.cloudinary.com/") || !poster.mediaUrl.includes(`/ai-marketing-platform/${userId}/${business._id}/`)) {
         throw new Error("The server returned an invalid poster reference. Please try again.");
       }
 
@@ -574,7 +574,7 @@ function StudioContent({ business }) {
       const postId = result?.post?._id;
       if (!postId) throw new Error("The draft was saved, but its details page couldn't be opened. Find it in All Posts.");
 
-      // The Post now owns the staged image. Clear the editor but do not delete that media.
+      // The Post now references the Cloudinary image. Clear the editor but keep the stored media.
       resetFields({ keepStagedImage: true });
       toast.success("Draft saved", { message: "Opening your post details…" });
       router.push(`/posts/${postId}`);
@@ -587,7 +587,7 @@ function StudioContent({ business }) {
 
   const targetPlatform = producedFor?.platform || platform;
   const overLimit = targetPlatform === "instagram" && (finalText.length > INSTAGRAM_CAPTION_LIMIT || hashtags.length > INSTAGRAM_HASHTAG_LIMIT);
-  const generatedImagePreview = generatedImageUrl ? `${API_BASE_URL}${generatedImageUrl}` : null;
+  const generatedImagePreview = generatedImageUrl || null;
 
   return (
     <>
@@ -760,7 +760,7 @@ function StudioContent({ business }) {
             </div>
             <p className="text-xs text-muted">
               {generatedImagePreview
-                ? "This designed poster will be attached when you save the post as a draft."
+                ? "This designed poster is stored in Cloudinary and will be attached when you save the post as a draft."
                 : "Your finished square poster is ready for Instagram and Facebook."}
             </p>
           </div>
@@ -831,7 +831,7 @@ function StudioContent({ business }) {
                   )}
                   {generatedImageUrl && (
                     <Alert tone="success">
-                      Your AI-generated image will be attached to the draft. It remains in temporary storage until you schedule or publish the post.
+                      Your AI-generated image is stored in Cloudinary and will remain available for this draft and future publishing.
                     </Alert>
                   )}
 

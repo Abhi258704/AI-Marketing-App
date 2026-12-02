@@ -3,8 +3,8 @@ import { generateMarketingContent } from "../services/ai.service.js";
 import { generateMarketingImage } from "../services/cloudflare-ai.service.js";
 import AiImageUsage from "../models/aiImageUsage.model.js";
 import {
-    removeTemporaryMedia,
-    saveGeneratedTemporaryImage,
+    uploadImageToCloudinary,
+    deleteCloudinaryImage,
 } from "../services/media-storage.service.js";
 import Business from "../models/business.model.js";
 
@@ -285,15 +285,16 @@ const generateImage = async (req, res) => {
 
         const prompt = promptParts.join("\n").slice(0, 2048);
         const generated = await generateMarketingImage({ prompt });
-        const mediaUrl = await saveGeneratedTemporaryImage(
+        const mediaUrl = await uploadImageToCloudinary(
             generated.buffer,
             generated.mimeType,
-            business
+            business,
+            "ai-generated"
         );
 
         return res.status(201).json({
             success: true,
-            message: "AI image generated and saved to temporary media storage",
+            message: "AI image generated and uploaded to Cloudinary",
             mediaUrl,
             mimeType: generated.mimeType,
             model: generated.model,
@@ -374,10 +375,10 @@ const saveGeneratedPoster = async (req, res) => {
             });
         }
 
-        const mediaUrl = await saveGeneratedTemporaryImage(buffer, "image/jpeg", business);
+        const mediaUrl = await uploadImageToCloudinary(buffer, "image/jpeg", business, "marketing-poster");
         return res.status(201).json({
             success: true,
-            message: "Designed marketing poster saved to temporary media storage",
+            message: "Designed marketing poster uploaded to Cloudinary",
             mediaUrl,
             mimeType: "image/jpeg",
         });
@@ -398,11 +399,11 @@ const deleteGeneratedImage = async (req, res) => {
             typeof businessId !== "string" ||
             !mongoose.isValidObjectId(businessId) ||
             typeof mediaUrl !== "string" ||
-            !mediaUrl.startsWith("/temp/")
+            !mediaUrl.startsWith("https://res.cloudinary.com/")
         ) {
             return res.status(400).json({
                 success: false,
-                message: "A valid businessId and temporary image reference are required",
+                message: "A valid businessId and Cloudinary image URL are required",
             });
         }
 
@@ -419,13 +420,13 @@ const deleteGeneratedImage = async (req, res) => {
             });
         }
 
-        await removeTemporaryMedia([mediaUrl], business);
-        return res.status(200).json({ success: true, message: "Unused temporary image removed" });
+        await deleteCloudinaryImage(mediaUrl, business);
+        return res.status(200).json({ success: true, message: "Unused Cloudinary image removed" });
     } catch (error) {
         console.error("Delete generated image error:", error.message || error);
         return res.status(500).json({
             success: false,
-            message: "Could not remove the temporary image",
+            message: "Could not remove the Cloudinary image",
         });
     }
 };

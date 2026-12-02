@@ -8,7 +8,6 @@ import Business from "../models/business.model.js";
 import SocialAccount from "../models/socialAccount.model.js";
 import PostPublication from "../models/postPublication.model.js";
 import { createFacebookPost } from "../services/facebook.service.js";
-import { promoteTemporaryMedia } from "../services/media-storage.service.js";
 import { getSocialAccountToken } from "../services/social-token-crypto.service.js";
 import GoogleBusinessConnection from "../models/googleBusinessConnection.model.js";
 import GoogleBusinessLocation from "../models/googleBusinessLocation.model.js";
@@ -193,16 +192,6 @@ const publishPost = async (req, res) => {
             });
         }
 
-        try {
-            // Publish Now is the final handoff from local staging to permanent media storage.
-            await promoteTemporaryMedia(post, business);
-        } catch (error) {
-            return res.status(503).json({
-                success: false,
-                message: error.message || "Could not move staged images to Cloudinary",
-            });
-        }
-
         for (const socialAccount of socialAccounts) {
             let publication = await PostPublication.findOne({
                 postId: post._id,
@@ -322,12 +311,6 @@ const publishGoogleBusinessPublication = async (req, res) => {
         });
         if (!socialAccount) {
             return res.status(409).json({ success: false, message: "Link a Google Business Profile location to this business first." });
-        }
-
-        try {
-            await promoteTemporaryMedia(post, business);
-        } catch (error) {
-            return res.status(503).json({ success: false, message: error.message });
         }
 
         const claimed = await claimPublication(publication._id);
