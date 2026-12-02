@@ -16,7 +16,7 @@ import { PlatformBadges } from "./post-badges";
 import { useApi } from "@/lib/use-api";
 import { listSocialAccounts } from "@/lib/api/social-accounts";
 import { getErrorMessage } from "@/lib/api/client";
-import { MAX_POST_IMAGE_SIZE_BYTES, MAX_POST_MEDIA_ITEMS, stagePostImage } from "@/lib/api/uploads";
+import { MAX_POST_IMAGE_SIZE_BYTES, MAX_POST_MEDIA_ITEMS, uploadPostImage } from "@/lib/api/uploads";
 import { publishPostSafely, savePost, schedulePostAt } from "@/lib/post-actions";
 import {
   INSTAGRAM_CAPTION_LIMIT,
@@ -43,7 +43,7 @@ function initialValues(post, defaultBusinessId) {
 
 export function MediaPreview({ url, className = "h-24 w-24" }) {
   const [failed, setFailed] = useState(false);
-  const previewUrl = url?.startsWith("/temp/") ? `${API_BASE_URL}${url}` : url;
+  const previewUrl = url;
   if (!url || !isHttpUrl(previewUrl)) return null;
   if (failed) {
     return (
@@ -163,7 +163,7 @@ export function PostForm({ post, defaultBusinessId, onDone, onCancel }) {
     setUploading(true);
     try {
       const results = await Promise.allSettled(
-        validFiles.map((file) => stagePostImage(file, values.businessId))
+        validFiles.map((file) => uploadPostImage(file, values.businessId))
       );
 
       const uploadedUrls = results
@@ -356,7 +356,7 @@ export function PostForm({ post, defaultBusinessId, onDone, onCancel }) {
         </Card>
 
         <Card>
-          <CardHeader title="Media" description="Images stay in temporary storage until you publish or schedule. Instagram requires an image; Google Business Profile supports an optional image." />
+          <CardHeader title="Media" description="Images are stored in Cloudinary and remain available for drafts, scheduled posts and publishing." />
           <CardBody className="space-y-4">
             <input
               ref={fileInputRef}
@@ -400,7 +400,7 @@ export function PostForm({ post, defaultBusinessId, onDone, onCancel }) {
             {uploading && (
               <p role="status" className="flex items-center gap-2 text-sm text-muted">
                 <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
-                Saving images in temporary storage…
+                Uploading images to Cloudinary…
               </p>
             )}
             {uploadError && <Alert tone="danger" title="Some files were rejected">{uploadError}</Alert>}
