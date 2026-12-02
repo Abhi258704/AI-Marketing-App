@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BarChart3, Globe2, Lock, RefreshCw } from "lucide-react";
+import { BarChart3, Globe2, RefreshCw } from "lucide-react";
 import { Facebook, Instagram } from "@/components/ui/brand-icons";
 import { RequireBusiness } from "@/components/layout/require-business";
 import { SeriesChart } from "@/components/analytics/series-chart";
@@ -16,6 +16,7 @@ import {
   getAnalyticsSummary,
   syncFacebookAnalytics,
   syncInstagramAnalytics,
+  syncGoogleBusinessAnalytics,
 } from "@/lib/api/analytics";
 import { listSocialAccounts } from "@/lib/api/social-accounts";
 import { getErrorMessage } from "@/lib/api/client";
@@ -71,6 +72,7 @@ function AnalyticsContent({ business }) {
   const [to, setTo] = useState(() => toDateInputValue(new Date()));
   const [fbMetric, setFbMetric] = useState("page_media_view");
   const [igMetric, setIgMetric] = useState("reach");
+  const [gbpMetric, setGbpMetric] = useState("BUSINESS_IMPRESSIONS_MOBILE_MAPS");
   const [sync, setSync] = useState({}); // platform -> {syncing, result, error}
 
   const rangeValid = from && to && from <= to;
@@ -93,6 +95,33 @@ function AnalyticsContent({ business }) {
   const { facebook, instagram } = useMemo(() => splitBySource(records), [records]);
   const windows = useMemo(() => instagramWindows(instagram), [instagram]);
   const latestWindow = windows[0];
+  const googleBusiness = useMemo(() => records.filter((r) => r.source === "google_business"), [records]);
+  const gbpSummary = useMemo(() => {
+    const map = {};
+    for (const item of summary.data?.summary || []) {
+      if (item.source === "google_business") map[item.metric] = item;
+    }
+    return map;
+  }, [summary.data]);
+  const gbpSeries = useMemo(() => {
+    const byDay = new Map();
+    for (const record of googleBusiness) {
+      if (record.metric !== gbpMetric) continue;
+      byDay.set(new Date(record.periodStart).toISOString().slice(0, 10), record.value);
+    }
+    return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, value]) => ({ x: day.slice(5), y: value }));
+  }, [googleBusiness, gbpMetric]);
+  const GBP_METRICS = [
+    { id: "BUSINESS_IMPRESSIONS_MOBILE_MAPS", label: "Maps views (mobile)" },
+    { id: "BUSINESS_IMPRESSIONS_DESKTOP_MAPS", label: "Maps views (desktop)" },
+    { id: "BUSINESS_IMPRESSIONS_MOBILE_SEARCH", label: "Search views (mobile)" },
+    { id: "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", label: "Search views (desktop)" },
+    { id: "WEBSITE_CLICKS", label: "Website clicks" },
+    { id: "CALL_CLICKS", label: "Call clicks" },
+    { id: "BUSINESS_DIRECTION_REQUESTS", label: "Direction requests" },
+    { id: "MESSAGES_CLICKS", label: "Message clicks" },
+  ];
+  const gbpMetricMeta = GBP_METRICS.find((m) => m.id === gbpMetric);
 
   const fbSummary = useMemo(() => {
     const map = {};
@@ -101,10 +130,10 @@ function AnalyticsContent({ business }) {
   }, [summary.data]);
 
   async function runSync(platform) {
-    const label = platform === "facebook" ? "Facebook" : "Instagram";
+    const label = platform === "facebook" ? "Facebook" : platform === "instagram" ? "Instagram" : "Google Business Profile";
     setSync((s) => ({ ...s, [platform]: { syncing: true } }));
     try {
-      const fn = platform === "facebook" ? syncFacebookAnalytics : syncInstagramAnalytics;
+      const fn = platform === "facebook" ? syncFacebookAnalytics : platform === "instagram" ? syncInstagramAnalytics : syncGoogleBusinessAnalytics;
       const result = await fn(business._id);
       setSync((s) => ({ ...s, [platform]: { result } }));
       toast.success(`${label} analytics synced`, { message: `${result.recordsSaved ?? 0} records saved.` });
@@ -238,15 +267,37 @@ function AnalyticsContent({ business }) {
             )}
           </section>
 
-          <Card className="border-dashed">
-            <CardBody className="flex items-start gap-3">
-              <Globe2 className="mt-0.5 h-5 w-5 text-muted" aria-hidden />
-              <div>
-                <h2 className="flex items-center gap-2 text-sm font-semibold">Google Business Profile <Badge tone="warning"><Lock className="h-3 w-3" aria-hidden /> Coming soon</Badge></h2>
-                <p className="mt-0.5 text-sm text-muted">Search and Maps insights, reviews and keyword data will appear here once Google approves API access for this project.</p>
-              </div>
-            </CardBody>
-          </Card>
+          {/* ---------------- Google Business Profile ---------------- */}
+          <section aria-labelledby="gbp-heading" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="gbp-heading" className="flex items-center gap-2 text-lg font-semibold"><Globe2 className="h-5 w-5" aria-hidden /> Google Business Profile</h2>
+              <Badge tone="info">Daily values · Google Performance API</Badge>
+            </div>
+            <SyncPanel platform="Google Business Profile" connected={connected.has("google_business")} syncing={sync.google_business?.syncing} lastResult={sync.google_business?.result} error={sync.google_business?.error} onSync={() => runSync("google_business")} />
+            {googleBusiness.length === 0 ? (
+              <EmptyState icon={BarChart3} title="No Google Business Profile analytics stored for this range" description={connected.has("google_business") ? "Run a sync to fetch daily Search and Maps performance metrics." : "Connect Google Business Profile and link a location to this business before syncing."} />
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {GBP_METRICS.map((m) => {
+                    const item = gbpSummary[m.id];
+                    return <Stat key={m.id} label={m.label} value={item ? formatNumber(item.value) : "—"} hint={item ? `Total over ${item.recordsCount} days with data` : "No data in selected range"} />;
+                  })}
+                </div>
+                <Card>
+                  <CardHeader title={gbpMetricMeta?.label || "Google Business Profile metric"} description="Daily values returned by Google's Business Profile Performance API." action={<MetricPicker metrics={GBP_METRICS} value={gbpMetric} onChange={setGbpMetric} />} />
+                  <CardBody>
+                    {gbpSeries.length > 1 ? (
+                      <SeriesChart data={gbpSeries} label={gbpMetricMeta?.label || gbpMetric} ariaLabel={`${gbpMetricMeta?.label || gbpMetric} per day`} />
+                    ) : (
+                      <p className="py-8 text-center text-sm text-muted">{gbpSeries.length === 1 ? "Only one day of data so far. A trend needs at least two." : "No data points for this metric in the selected range."}</p>
+                    )}
+                  </CardBody>
+                </Card>
+                <p className="text-xs text-muted">Google may not return the most recent days immediately. Missing values are left blank rather than treated as zero.</p>
+              </>
+            )}
+          </section>
         </div>
       )}
     </>
