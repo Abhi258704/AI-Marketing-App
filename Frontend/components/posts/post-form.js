@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { API_BASE_URL } from "@/lib/config";
 import { CalendarClock, CloudUpload, LoaderCircle, Save, Send, Trash2 } from "lucide-react";
 import { useBusiness } from "@/components/providers/business-provider";
 import { useAuth } from "@/components/providers/auth-provider";
